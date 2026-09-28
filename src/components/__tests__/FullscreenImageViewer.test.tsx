@@ -86,6 +86,16 @@ describe('FullscreenImageViewer opening transition', () => {
     jest.useRealTimers();
   });
 
+  test('supports a repeat action without requiring image metadata or deletion', () => {
+    const draw = jest.fn();
+    act(() => {
+      renderer = create(<FullscreenImageViewer visible items={[{ id: 'pose', photoUri: 'file:///pose.jpg' }]}
+        selectedId="pose" onClose={jest.fn()} footerAction={{ label: '再抽一张', onPress: draw }} />);
+    });
+    act(() => renderer.root.findAllByProps({ accessibilityLabel: '再抽一张' })[0].props.onPress());
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
   test('renders the opening animation inside the viewer instead of presenting a second Modal', () => {
     act(() => {
       renderer = create(

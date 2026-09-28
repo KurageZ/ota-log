@@ -26,6 +26,13 @@ export default function ToolboxScreen() {
             <SectionLabel label="影像" />
             <MenuCard>
               <MenuItem
+                icon="images"
+                label="拍切姿势"
+                subtitle="收藏姿势参考图，随机抽选拍切灵感"
+                tint={toolTints.planner}
+                onPress={() => router.push('/tools/cheki-poses')}
+              />
+              <MenuItem
                 icon="camera"
                 label="拍立得贴纸相机"
                 subtitle="选择拍立得作贴纸，拍摄合成后保存分享"

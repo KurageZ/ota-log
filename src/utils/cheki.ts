@@ -1,3 +1,4 @@
+import { chunkJustifiedRows } from './justifiedRows';
 import { Artist, Cheki, ChekiManualEntry, Event } from '../types/models';
 import { ChekiViewerItem } from '../types/chekiViewer';
 import { normalizeChekiSpec, type ChekiSpec } from '../domain/chekiSpec';
@@ -191,26 +192,10 @@ export function chunkChekiPhysicalRows<T extends { spec?: ChekiSpec }>(
   const availableWidth = columns * itemWidth + (columns - 1) * gap;
   const rows: T[][] = [];
   if (tidy) {
-    const targetHeight = itemWidth * 86 / 54;
-    let start = 0;
-    while (start < records.length) {
-      let ratioSum = 0;
-      let previousHeight = Infinity;
-      let end = start;
-      for (; end < records.length; end++) {
-        const frame = getChekiAlbumFrame(records[end].spec, itemWidth);
-        ratioSum += frame.width / frame.height;
-        const height = (availableWidth - (end - start) * gap) / ratioSum;
-        if (height <= targetHeight) {
-          if (end === start || targetHeight - height <= previousHeight - targetHeight) end++;
-          break;
-        }
-        previousHeight = height;
-      }
-      rows.push(records.slice(start, end));
-      start = end;
-    }
-    return rows;
+    return chunkJustifiedRows(records, availableWidth, itemWidth * 86 / 54, gap, (record) => {
+      const frame = getChekiAlbumFrame(record.spec, itemWidth);
+      return frame.width / frame.height;
+    });
   }
   let remaining = records;
   while (remaining.length) {

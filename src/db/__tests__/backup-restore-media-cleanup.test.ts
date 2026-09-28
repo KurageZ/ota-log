@@ -1,12 +1,16 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadChekiPoses, saveChekiPoses } from '../../utils/chekiPoses';
 import Database from 'better-sqlite3';
 import { Alert } from 'react-native';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
-import { restoreBackupData } from '../../utils/backup';
-import { scanUnreferencedLocalMedia } from '../../utils/localMedia';
+import { buildBackupData, restoreBackupData } from '../../utils/backup';
+import { cleanupUnreferencedLocalMedia, scanUnreferencedLocalMedia } from '../../utils/localMedia';
 import { Repositories } from '../../context/DBContext';
 
 const DOC_URI = 'file:///documents/';
+
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => '20000000-0000-4000-8000-000000000001',
@@ -112,6 +116,30 @@ describe('full backup restore media cleanup', () => {
     };
     return { rawDb: rawDbAdapter as Repositories['rawDb'] } as unknown as Repositories;
   }
+
+  test('excludes poses from backup data and preserves their records and files on restore and cleanup', async () => {
+    await AsyncStorage.clear();
+    const mockFs = jest.requireMock('expo-file-system') as MockedFileSystem;
+    const photoUri = `${DOC_URI}cheki_pose_reference.jpg`;
+    mockFs.__addFile(photoUri);
+    const poses = [{ id: 'pose-reference', photoUri, width: 600, height: 900 }];
+    await saveChekiPoses(poses);
+    const db = repositories();
+    const exportDb = {
+      ...db,
+      trips: { findAll: async () => [] }, expenses: { findAll: async () => [] },
+      photos: { findAll: async () => [] }, userConfig: { getConfig: async () => ({}) },
+    } as unknown as Repositories;
+    const backup = await buildBackupData(exportDb);
+    expect(JSON.stringify(backup)).not.toContain('pose-reference');
+    expect(JSON.stringify(backup)).not.toContain(photoUri);
+    await restoreBackupData(db, JSON.parse(JSON.stringify(backup)));
+    expect(await loadChekiPoses()).toEqual(poses);
+    expect(mockFs.__getFiles().map(file => file.uri)).toContain(photoUri);
+    expect(await scanUnreferencedLocalMedia(db.rawDb)).toEqual({ scanned: 0, unused: 0, bytes: 0 });
+    expect(await cleanupUnreferencedLocalMedia(db.rawDb)).toEqual({ scanned: 0, deleted: 0, failed: 0, bytesFreed: 0 });
+    expect(mockFs.__getFiles().map(file => file.uri)).toContain(photoUri);
+  });
 
   test('removes superseded files after a successful restore and keeps still-referenced files', async () => {
     const mockFs = jest.requireMock('expo-file-system') as unknown as MockedFileSystem;

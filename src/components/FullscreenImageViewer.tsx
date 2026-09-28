@@ -68,6 +68,7 @@ interface FullscreenImageViewerProps<T extends FullscreenImageItem> {
   onClose: () => void;
   onEdit?: (item: T) => void;
   onDelete?: (item: T) => void;
+  footerAction?: { label: string; onPress: () => void };
   isFavorite?: (item: T) => boolean;
   onToggleFavorite?: (item: T) => void;
   getAlternateItem?: (item: T) => T | null;
@@ -194,6 +195,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   onClose,
   onEdit,
   onDelete,
+  footerAction,
   isFavorite,
   onToggleFavorite,
   getAlternateItem,
@@ -760,6 +762,22 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
           </Animated.View>
         ) : null}
 
+        {footerAction ? (
+          <Animated.View style={footerAnimatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={footerAction.label}
+              onPress={footerAction.onPress}
+              style={({ pressed }) => ({
+                minHeight: 44, paddingHorizontal: 24, paddingVertical: 12,
+                borderRadius: 24, backgroundColor: sheetBackgroundColor,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontSize: 16, fontWeight: '700' }}>{footerAction.label}</Text>
+            </Pressable>
+          </Animated.View>
+        ) : null}
         {onDelete ? (
           <Animated.View
             testID="image-viewer-delete-action"
@@ -805,6 +823,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     expandedSheetHeight,
     footerAnimatedStyle,
     footerBottomPadding,
+    footerAction,
     getDetailSummary,
     hasDetails,
     displayItems,
@@ -834,7 +853,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
         return item ? `${item.id}:${item.photoUri}` : String(index);
       }}
       HeaderComponent={HeaderComponent}
-      FooterComponent={hasDetails || onDelete ? FooterComponent : undefined}
+      FooterComponent={hasDetails || onDelete || footerAction ? FooterComponent : undefined}
       presentationStyle="overFullScreen"
       animationType={initialTransitionOrigin ? 'none' : 'fade'}
       backgroundColor={showOpeningTransition ? 'transparent' : '#000000'}
