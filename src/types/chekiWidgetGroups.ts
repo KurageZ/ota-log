@@ -2,14 +2,16 @@ import type { ChekiSpec } from '../domain/chekiSpec';
 
 export type ChekiWidgetSlot = 1 | 2 | 3 | 4 | 5 | 6;
 export type ChekiWidgetSourceType = 'manual' | 'filter';
-export type ChekiWidgetDatePreset = 'current_month' | 'current_year' | 'custom';
+export type ChekiWidgetDatePreset = 'current_month' | 'current_year' | 'custom' | 'recent_days';
 export const CHEKI_WIDGET_ROTATION_INTERVAL_MS = 30 * 60 * 1000;
 
 export interface ChekiWidgetFilterRules {
   artistIds: string[];
   eventIds: string[];
   favoriteOnly: boolean;
-  date: null | { preset: 'current_month' | 'current_year' } | {
+  /** 展示数量；null 使用默认值 48，沿用已有持久化字段。 */
+  recentCount: number | null;
+  date: null | { preset: 'current_month' | 'current_year' } | { preset: 'recent_days'; days: number } | {
     preset: 'custom';
     startDate: string;
     endDate: string;

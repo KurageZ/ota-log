@@ -37,6 +37,8 @@ const mockDb = {
   },
 };
 
+jest.mock('@gorhom/bottom-sheet', () => ({ BottomSheetTextInput: require('react-native').TextInput }));
+
 jest.mock('expo-router', () => {
   const ReactModule = require('react');
   return {
@@ -268,7 +270,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     const filterButton = editorRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.props.accessibilityLabel === '条件筛选',
     );
-    act(() => filterButton?.props.onPress());
+    await act(async () => filterButton?.props.onPress());
 
     expect(editorRenderer!.root.findAllByType(Text).some(
       (node) => node.props.children === '编辑筛选条件',
@@ -285,7 +287,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
       name: '收藏',
       source: {
         type: 'filter',
-        rules: { artistIds: [], eventIds: [], favoriteOnly: true, date: null, specs: [] },
+        rules: { artistIds: [], eventIds: [], favoriteOnly: true, recentCount: null, date: null, specs: [] },
       },
       resolvedItems: [],
     });
@@ -325,7 +327,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     const filterMode = editorRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.props.accessibilityLabel === '条件筛选',
     );
-    act(() => filterMode?.props.onPress());
+    await act(async () => filterMode?.props.onPress());
     const editAction = editorRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.findAllByType(Text).some((text) => text.props.children === '编辑筛选条件'),
     );
@@ -346,7 +348,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     const filterMode = editorRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.props.accessibilityLabel === '条件筛选',
     );
-    act(() => filterMode?.props.onPress());
+    await act(async () => filterMode?.props.onPress());
     const editAction = editorRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.findAllByType(Text).some((text) => text.props.children === '编辑筛选条件'),
     );
@@ -356,7 +358,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     const otherSection = sheet.props.sections.find((section: { key: string }) => section.key === 'other');
     const favoriteGroup = otherSection.chipGroups.find((group: { key: string }) => group.key === 'favorite');
     act(() => favoriteGroup.onValuesChange(['favorite']));
-    expect(mockDb.chekiWidgetGroups.previewSource).not.toHaveBeenCalled();
+    expect(mockDb.chekiWidgetGroups.previewSource).toHaveBeenCalledTimes(1);
 
     sheet = editorRenderer!.root.findByType('FilterSheet' as React.ElementType);
     await act(async () => {
@@ -366,8 +368,68 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     });
     expect(mockDb.chekiWidgetGroups.previewSource).toHaveBeenCalledWith(1, {
       type: 'filter',
-      rules: { artistIds: [], eventIds: [], favoriteOnly: true, date: null, specs: [] },
+      rules: { artistIds: [], eventIds: [], favoriteOnly: true, recentCount: null, date: null, specs: [] },
     });
+  });
+
+  test('filter mode previews defaults immediately and resets custom quantity to 48', async () => {
+    mockDb.chekiWidgetGroups.previewSource.mockResolvedValue([{ id: 'item-1', frontPhotoUri: 'file:///one.jpg' }]);
+    await act(async () => { editorRenderer = create(<ChekiWidgetGroupEditorScreen />); });
+    const filterMode = editorRenderer!.root.findAllByType(TouchableOpacity)
+      .find((node) => node.props.accessibilityLabel === '条件筛选');
+    await act(async () => filterMode!.props.onPress());
+    expect(mockDb.chekiWidgetGroups.previewSource).toHaveBeenCalledWith(1, {
+      type: 'filter', rules: { artistIds: [], eventIds: [], specs: [], date: null, favoriteOnly: false, recentCount: null },
+    });
+    expect(editorRenderer!.root.findByType('ChekiWidgetGroupPreviewGrid' as React.ElementType).props.items).toHaveLength(1);
+    const edit = editorRenderer!.root.findAllByType(TouchableOpacity).find(
+      (node) => node.findAllByType(Text).some((text) => text.props.children === '编辑筛选条件'),
+    );
+    act(() => edit!.props.onPress());
+    const sheet = () => editorRenderer!.root.findByType('FilterSheet' as React.ElementType);
+    const input = () => sheet().props.sections.find((section: { key: string }) => section.key === 'count').beforeContent.props.children[0];
+    expect(input().props.value).toBe('48');
+    act(() => input().props.onChangeText('5'));
+    act(() => sheet().props.onReset());
+    expect(input().props.value).toBe('48');
+    await act(async () => sheet().props.onApply());
+    const toolbar = editorRenderer!.root.findByType('NativeTextToolbar' as React.ElementType);
+    await act(async () => toolbar.props.right.onPress());
+    expect(mockDb.chekiWidgetGroups.save).toHaveBeenCalledWith(1, expect.objectContaining({
+      source: { type: 'filter', rules: { artistIds: [], eventIds: [], specs: [], date: null, favoriteOnly: false, recentCount: null } },
+    }));
+  });
+
+  test('validates recent days and count, then applies both together without saving', async () => {
+    await act(async () => {
+      editorRenderer = create(<ChekiWidgetGroupEditorScreen />);
+    });
+    const button = (label: string) => editorRenderer!.root.findAllByType(TouchableOpacity)
+      .find((node) => node.props.accessibilityLabel === label);
+    await act(async () => button('条件筛选')!.props.onPress());
+    const edit = editorRenderer!.root.findAllByType(TouchableOpacity).find(
+      (node) => node.findAllByType(Text).some((text) => text.props.children === '编辑筛选条件'),
+    );
+    act(() => edit!.props.onPress());
+    const sheet = () => editorRenderer!.root.findByType('FilterSheet' as React.ElementType);
+    const section = (key: string) => sheet().props.sections.find((item: { key: string }) => item.key === key);
+    act(() => section('date').chipGroups[0].onChange('recent_days'));
+    act(() => section('count').beforeContent.props.children[0].props.onChangeText('49'));
+    act(() => sheet().props.onApply());
+    expect(sheet().props.visible).toBe(true);
+    expect(sheet().props.header.props.children).toBe('展示数量需要为 1–48 的整数');
+    expect(mockDb.chekiWidgetGroups.previewSource).toHaveBeenCalledTimes(1);
+    act(() => section('count').beforeContent.props.children[0].props.onChangeText('3'));
+    act(() => section('date').beforeContent.props.children[0].props.onChangeText('0'));
+    act(() => sheet().props.onApply());
+    expect(sheet().props.visible).toBe(true);
+    act(() => section('date').beforeContent.props.children[0].props.onChangeText('30'));
+    await act(async () => sheet().props.onApply());
+    expect(mockDb.chekiWidgetGroups.previewSource).toHaveBeenCalledWith(1, {
+      type: 'filter', rules: { artistIds: [], eventIds: [], favoriteOnly: false, specs: [],
+        date: { preset: 'recent_days', days: 30 }, recentCount: 3 },
+    });
+    expect(mockDb.chekiWidgetGroups.save).not.toHaveBeenCalled();
   });
 
   test('automatically protects the bottom of the widget settings list', async () => {
@@ -481,7 +543,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     const filterButton = selectRenderer!.root.findAllByType(TouchableOpacity).find(
       (node) => node.props.accessibilityLabel === '筛选',
     );
-    act(() => filterButton?.props.onPress());
+    await act(async () => filterButton?.props.onPress());
     let sheet = selectRenderer!.root.findByType('FilterSheet' as React.ElementType);
     const otherSection = sheet.props.sections.find((section: { key: string }) => section.key === 'other');
     const quickGroup = otherSection.chipGroups.find((group: { key: string }) => group.key === 'quick');

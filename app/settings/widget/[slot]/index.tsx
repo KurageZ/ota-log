@@ -1,3 +1,4 @@
+import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -35,9 +36,7 @@ function cloneFilterRules(rules: ChekiWidgetFilterRules): ChekiWidgetFilterRules
 }
 
 function sourceHasDefinition(source: ChekiWidgetGroupSource): boolean {
-  return source.type === 'manual'
-    ? source.itemIds.length > 0
-    : countChekiWidgetFilterCategories(source.rules) > 0;
+  return source.type === 'filter' || source.itemIds.length > 0;
 }
 
 export default function ChekiWidgetGroupEditorScreen() {
@@ -60,6 +59,9 @@ export default function ChekiWidgetGroupEditorScreen() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [filterVisible, setFilterVisible] = useState(false);
   const [filterRulesDraft, setFilterRulesDraft] = useState<ChekiWidgetFilterRules | null>(null);
+  const [recentDaysText, setRecentDaysText] = useState('7');
+  const [recentCountText, setRecentCountText] = useState('48');
+  const [filterError, setFilterError] = useState<string | null>(null);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [datePickerValue, setDatePickerValue] = useState<DateFilter>(null);
   const [saving, setSaving] = useState(false);
@@ -113,7 +115,7 @@ export default function ChekiWidgetGroupEditorScreen() {
   }, []);
 
   useEffect(() => {
-    if (!previewSource || countChekiWidgetFilterCategories(previewSource.rules) === 0) {
+    if (!previewSource) {
       setFilterPreviewItems([]);
       setPreviewLoading(false);
       return undefined;
@@ -259,6 +261,9 @@ export default function ChekiWidgetGroupEditorScreen() {
   const openFilter = () => {
     if (!filterSource) return;
     setFilterRulesDraft(cloneFilterRules(filterSource.rules));
+    setRecentDaysText(String(filterSource.rules.date?.preset === 'recent_days' ? filterSource.rules.date.days : 7));
+    setRecentCountText(String(filterSource.rules.recentCount ?? 48));
+    setFilterError(null);
     setFilterVisible(true);
   };
   const updateFilterRulesDraft = (update: Partial<ChekiWidgetFilterRules>) => {
@@ -267,14 +272,21 @@ export default function ChekiWidgetGroupEditorScreen() {
   const filterSections: FilterSection[] = filterRulesDraft ? [
     {
       key: 'date', title: '日期', value: null, onChange: () => {},
+      beforeContent: filterRulesDraft.date?.preset === 'recent_days' ? <View style={{ gap: 8 }}>
+        <BottomSheetTextInput accessibilityLabel="最近天数" keyboardType="number-pad" value={recentDaysText} onChangeText={setRecentDaysText} placeholder="输入天数（1–36500）" placeholderTextColor={colors.placeholder} style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.input, color: colors.text, fontSize: 16 }} />
+        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>包含今天，按拍摄日期筛选；未填写时使用创建日期。</Text>
+      </View> : undefined,
       chipGroups: [{
         key: 'date',
-        options: [{ value: 'current_month', label: '本月' }, { value: 'current_year', label: '今年' }, { value: 'custom', label: '自定义' }],
+        options: [{ value: 'current_month', label: '本月' }, { value: 'current_year', label: '今年' }, { value: 'custom', label: '自定义' }, { value: 'recent_days', label: '最近 X 天' }],
         value: filterRulesDraft.date?.preset ?? null,
         showAllChip: true,
         onChange: (value) => {
           if (value === 'current_month' || value === 'current_year') updateFilterRulesDraft({ date: { preset: value } });
-          else if (value === 'custom') {
+          else if (value === 'recent_days') {
+            setRecentDaysText('7');
+            updateFilterRulesDraft({ date: { preset: 'recent_days', days: 7 } });
+          } else if (value === 'custom') {
             const date = filterRulesDraft.date;
             setDatePickerValue(date?.preset === 'custom' ? { mode: 'custom', startDate: date.startDate, endDate: date.endDate } : null);
             setFilterVisible(false);
@@ -282,6 +294,13 @@ export default function ChekiWidgetGroupEditorScreen() {
           } else updateFilterRulesDraft({ date: null });
         },
       }],
+    },
+    {
+      key: 'count', title: '展示数量', value: null, onChange: () => {}, chipGroups: [],
+      beforeContent: <View style={{ gap: 8 }}>
+        <BottomSheetTextInput accessibilityLabel="展示数量" keyboardType="number-pad" value={recentCountText} onChangeText={setRecentCountText} placeholder="输入张数（1–48）" placeholderTextColor={colors.placeholder} style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.input, color: colors.text, fontSize: 16 }} />
+        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>默认展示最近 48 张；可设置 1–48 张，先匹配筛选条件再取最新照片，不足时展示实际数量。</Text>
+      </View>,
     },
     {
       key: 'other', title: '其他条件', value: null, onChange: () => {},
@@ -304,8 +323,7 @@ export default function ChekiWidgetGroupEditorScreen() {
     },
   ] : [];
 
-  const resultState = filterCategoryCount === 0 ? 'unconfigured'
-    : previewLoading ? 'loading'
+  const resultState = previewLoading ? 'loading'
       : filterPreviewItems.length === 0 ? 'empty' : 'content';
 
   return <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: colors.screen }}>
@@ -357,9 +375,8 @@ export default function ChekiWidgetGroupEditorScreen() {
             </MenuCard>
           </View>
           <View>
-            <SectionLabel label={`当前内容 · ${filterPreviewItems.length}/48`} />
+            <SectionLabel label={`当前内容 · ${filterPreviewItems.length}/${filterSource.rules.recentCount ?? 48}`} />
             {resultState === 'loading' ? <View style={{ minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10 }}><ActivityIndicator color={colors.accent} /><Text style={{ color: colors.textSecondary, fontSize: 13 }}>正在更新筛选结果…</Text></View>
-              : resultState === 'unconfigured' ? <View style={{ minHeight: 104, alignItems: 'center', justifyContent: 'center', gap: 8 }}><AppIcon name="filter" size={24} color={colors.textMuted} /><Text style={{ color: colors.textSecondary, fontSize: 13 }}>设置条件后即可预览当前结果</Text></View>
                 : resultState === 'empty' ? <View style={{ minHeight: 104, alignItems: 'center', justifyContent: 'center', gap: 8 }}><AppIcon name="emptySearch" size={24} color={colors.textMuted} /><Text style={{ color: colors.textSecondary, fontSize: 13 }}>当前没有符合条件的拍立得</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="调整筛选条件" onPress={openFilter} style={{ minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>调整筛选条件</Text></TouchableOpacity></View>
                   : null}
           </View>
@@ -372,9 +389,29 @@ export default function ChekiWidgetGroupEditorScreen() {
       visible={filterVisible}
       sections={filterSections}
       isDark={isDark}
-      onReset={() => setFilterRulesDraft(createEmptyChekiWidgetFilterRules())}
+      header={filterError ? <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{filterError}</Text> : undefined}
+      onReset={() => { setFilterRulesDraft(createEmptyChekiWidgetFilterRules()); setRecentDaysText('7'); setRecentCountText('48'); setFilterError(null); }}
       onClose={() => setFilterVisible(false)}
-      onApply={() => { if (filterRulesDraft) updateDraft({ source: { type: 'filter', rules: cloneFilterRules(filterRulesDraft) } }); setFilterVisible(false); }}
+      onApply={() => {
+        if (!filterRulesDraft) return;
+        const rules = cloneFilterRules(filterRulesDraft);
+        if (rules.date?.preset === 'recent_days') {
+          const days = Number(recentDaysText);
+          if (!/^\d+$/.test(recentDaysText) || !Number.isSafeInteger(days) || days < 1 || days > 36500) {
+            setFilterError('最近天数需要为 1–36500 的整数'); return;
+          }
+          rules.date = { preset: 'recent_days', days };
+        }
+        {
+          const count = Number(recentCountText);
+          if (!/^\d+$/.test(recentCountText) || !Number.isInteger(count) || count < 1 || count > 48) {
+            setFilterError('展示数量需要为 1–48 的整数'); return;
+          }
+          rules.recentCount = count === 48 ? null : count;
+        }
+        updateDraft({ source: { type: 'filter', rules } });
+        setFilterVisible(false);
+      }}
     />
     <ChekiDatePicker
       visible={datePickerVisible}

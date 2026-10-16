@@ -7,6 +7,7 @@ export function createEmptyChekiWidgetFilterRules(): ChekiWidgetFilterRules {
     eventIds: [],
     favoriteOnly: false,
     date: null,
+    recentCount: null,
     specs: [],
   };
 }
@@ -35,6 +36,7 @@ export function describeChekiWidgetFilterRules(
   if (rules.date?.preset === 'current_month') parts.push('本月');
   if (rules.date?.preset === 'current_year') parts.push('今年');
   if (rules.date?.preset === 'custom') parts.push(`${rules.date.startDate} – ${rules.date.endDate}`);
+  if (rules.date?.preset === 'recent_days') parts.push(`最近 ${rules.date.days} 天`);
   if (rules.favoriteOnly) parts.push('已收藏');
 
   const artists = summarizeNames(rules.artistIds, artistNames, '艺人');
@@ -44,5 +46,6 @@ export function describeChekiWidgetFilterRules(
 
   if (rules.specs.length === 1) parts.push(getChekiSpecLabel(rules.specs[0]));
   if (rules.specs.length > 1) parts.push(`${rules.specs.length} 种规格`);
-  return parts.length > 0 ? parts.join(' · ') : '尚未设置筛选条件';
+  parts.push(`展示 ${rules.recentCount ?? 48} 张`);
+  return parts.join(' · ');
 }

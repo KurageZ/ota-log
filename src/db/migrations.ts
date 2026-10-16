@@ -24,7 +24,7 @@ import {
 import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from './chekiWidgetGroupSchema';
 import { defaultChekiWidgetGroupName, type ChekiWidgetSlot } from '../types/chekiWidgetGroups';
 
-export const CURRENT_VERSION = 23;
+export const CURRENT_VERSION = 24;
 
 interface LegacyEventV17Row {
   id: string;
@@ -576,6 +576,10 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
     }
     if (version < 23) {
       await migrateChekiWidgetGroups(db);
+    }
+    if (version >= 23 && version < 24) {
+      await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_days INTEGER CHECK (recent_days IS NULL OR (recent_days > 0 AND date_preset IS NULL))');
+      await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_count INTEGER CHECK (recent_count IS NULL OR recent_count BETWEEN 1 AND 48)');
     }
     // Future versions: add more `if (version < N)` blocks here
   }

@@ -187,8 +187,8 @@ async function seedChekiWidgetGroups(rawDb: Database.Database, repositories: Rep
       rules: {
         artistIds: ['widget-artist'],
         eventIds: ['widget-event'],
-        favoriteOnly: true,
-        date: null,
+        favoriteOnly: true, recentCount: 1,
+        date: { preset: 'recent_days', days: 30 },
         specs: ['square'],
       },
     },
@@ -259,6 +259,21 @@ describe('backup artist background metadata support', () => {
     expect(payload.cheki_widget_group_specs).toEqual([{ slot: 2, spec: 'square' }]);
   });
 
+  test('restores pre-v24 group backups with both new conditions disabled', async () => {
+    await seedChekiWidgetGroups(rawDb, repositories);
+    const payload = await buildBackupData(repositories);
+    for (const group of payload.cheki_widget_groups) {
+      delete group.recent_days;
+      delete group.recent_count;
+    }
+    await restoreBackupData(repositories, payload as unknown as Parameters<typeof restoreBackupData>[1]);
+    const state = await repositories.chekiWidgetGroups.getEditorState(2, new Date('2026-08-25T00:00:00.000Z'));
+    expect(state.source).toEqual({ type: 'filter', rules: {
+      artistIds: ['widget-artist'], eventIds: ['widget-event'], favoriteOnly: true,
+      date: null, specs: ['square'], recentCount: null,
+    } });
+  });
+
   test('round-trips cheki widget group sources, order, and rotation state', async () => {
     const now = new Date('2026-08-25T00:00:00.000Z');
     await seedChekiWidgetGroups(rawDb, repositories);
@@ -285,8 +300,8 @@ describe('backup artist background metadata support', () => {
       rules: {
         artistIds: ['widget-artist'],
         eventIds: ['widget-event'],
-        favoriteOnly: true,
-        date: null,
+        favoriteOnly: true, recentCount: 1,
+        date: { preset: 'recent_days', days: 30 },
         specs: ['square'],
       },
     });

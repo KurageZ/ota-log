@@ -9,6 +9,8 @@ export const CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS = [
     date_preset TEXT CHECK (date_preset IS NULL OR date_preset IN ('current_month', 'current_year', 'custom')),
     custom_start_date TEXT,
     custom_end_date TEXT,
+    recent_days INTEGER CHECK (recent_days IS NULL OR (recent_days > 0 AND date_preset IS NULL)),
+    recent_count INTEGER CHECK (recent_count IS NULL OR recent_count BETWEEN 1 AND 48),
     rotation_anchor_at TEXT,
     collection_fingerprint TEXT,
     created_at TEXT NOT NULL,

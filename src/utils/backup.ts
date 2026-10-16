@@ -814,6 +814,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
             source_type: null,
             favorite_only: 0,
             date_preset: null,
+            recent_days: null,
+            recent_count: null,
             custom_start_date: null,
             custom_end_date: null,
             rotation_anchor_at: null,
@@ -824,11 +826,11 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
       for (const group of restoredGroups) {
         await db.rawDb.runAsync(
           `INSERT INTO cheki_widget_groups
-            (slot, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date, rotation_anchor_at, collection_fingerprint, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slot, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date, rotation_anchor_at, collection_fingerprint, created_at, updated_at, recent_days, recent_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [Number(group.slot), String(group.name), group.source_type ?? null, Number(group.favorite_only ?? 0), group.date_preset ?? null,
             group.custom_start_date ?? null, group.custom_end_date ?? null, group.rotation_anchor_at ?? null, group.collection_fingerprint ?? null,
-            String(group.created_at), String(group.updated_at)],
+            String(group.created_at), String(group.updated_at), group.recent_days ?? null, group.recent_count ?? null],
         );
       }
       for (const item of cheki_widget_group_manual_items) {
