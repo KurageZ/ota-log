@@ -11,7 +11,7 @@ import {
   type ChekiSpec,
 } from '../domain/chekiSpec';
 import { generateId } from '../utils/uuid';
-import { toISODateTime } from '../utils/date';
+import { isValidISODate, toISODateTime } from '../utils/date';
 import { RepositoryChangeEmitter } from './RepositoryChangeEmitter';
 
 export interface CreateChekiRecordInput {
@@ -50,6 +50,28 @@ export interface UpdateChekiItemInput {
   unitPrice?: number;
   spec?: ChekiSpec;
   notes?: string | null;
+}
+
+export type ChekiBatchRecordPatch = Pick<UpdateChekiRecordInput, 'artist_id' | 'event_id' | 'date'>;
+
+export type ChekiBatchPatch = UpdateChekiItemInput & {
+  isFavorite?: boolean;
+  record?: ChekiBatchRecordPatch;
+};
+
+/** Shared by the save preview and transaction; include imageless items in records. */
+export function planChekiBatchRecordUpdates(
+  records: ChekiRecordWithItems[],
+  selectedIds: string[],
+  patch: ChekiBatchRecordPatch = {},
+) {
+  const selected = new Set(selectedIds);
+  return records.flatMap((record) => {
+    const items = record.items.filter((item) => selected.has(item.id));
+    const changed = (['artist_id', 'event_id', 'date'] as const)
+      .some((key) => patch[key] !== undefined && patch[key] !== record[key]);
+    return items.length && changed ? [{ record, items, split: items.length < record.quantity }] : [];
+  });
 }
 
 export interface UpdateChekiItemWithImagesInput extends UpdateChekiItemInput {
@@ -440,7 +462,60 @@ export class ChekiRecordRepository {
     return { ...item, images };
   }
 
+  async updateItems(ids: string[], input: ChekiBatchPatch): Promise<void> {
+    if (input.record?.date != null && !isValidISODate(input.record.date)) {
+      throw new Error('Cheki date must be a valid YYYY-MM-DD date');
+    }
+    await this.db.withTransactionAsync(async () => {
+      if (input.record) {
+        const records = new Map<string, ChekiRecordWithItems>();
+        for (const id of new Set(ids)) {
+          const item = await this.db.getFirstAsync<{ record_id: string }>(
+            'SELECT record_id FROM cheki_items WHERE id = ?', [id]);
+          if (!item) throw new Error('Cheki item not found');
+          if (!records.has(item.record_id)) {
+            records.set(item.record_id, (await this.findRecordById(item.record_id))!);
+          }
+        }
+        const plan = planChekiBatchRecordUpdates([...records.values()], ids, input.record);
+        for (const { record, items, split } of plan) {
+          if (!split) {
+            await this.updateRecord(record.id, input.record);
+            continue;
+          }
+          const newId = this.createId();
+          const now = toISODateTime();
+          const next = { ...record, ...input.record };
+          await this.db.runAsync(
+            `INSERT INTO cheki_records (id, event_id, artist_id, date, quantity, notes, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [newId, next.event_id, next.artist_id, next.date, items.length, record.notes, record.created_at, now]);
+          // Move stable item IDs so images and widget references remain intact.
+          // Allocate the destination first; shrink the source only after moving.
+          for (const item of items) {
+            await this.db.runAsync('UPDATE cheki_items SET record_id = ?, updated_at = ? WHERE id = ?',
+              [newId, now, item.id]);
+          }
+          await this.updateRecord(record.id, { quantity: record.quantity - items.length });
+        }
+      }
+      for (const id of new Set(ids)) {
+        await this.updateItemFields(id, input);
+        if (input.isFavorite !== undefined) {
+          await this.db.runAsync('UPDATE cheki_items SET is_favorite = ?, updated_at = ? WHERE id = ?',
+            [input.isFavorite ? 1 : 0, toISODateTime(), id]);
+        }
+      }
+    });
+    this.changes.notify();
+  }
+
   async updateItem(id: string, input: UpdateChekiItemInput): Promise<void> {
+    await this.updateItemFields(id, input);
+    this.changes.notify();
+  }
+
+  private async updateItemFields(id: string, input: UpdateChekiItemInput): Promise<void> {
     const fields: string[] = [];
     const values: Array<string | number | null> = [];
     if ('unitPrice' in input && input.unitPrice != null) {
@@ -461,7 +536,6 @@ export class ChekiRecordRepository {
     fields.push('updated_at = ?');
     values.push(toISODateTime(), id);
     await this.db.runAsync(`UPDATE cheki_items SET ${fields.join(', ')} WHERE id = ?`, values);
-    this.changes.notify();
   }
 
   async setItemFavorite(id: string, isFavorite: boolean): Promise<void> {
@@ -564,24 +638,25 @@ export class ChekiRecordRepository {
   }
 
   async deleteItem(id: string): Promise<void> {
+    await this.deleteItems([id]);
+  }
+
+  async deleteItems(ids: string[]): Promise<void> {
     await this.db.withTransactionAsync(async () => {
-      const item = await this.db.getFirstAsync<{ record_id: string; quantity: number }>(
-        `SELECT i.record_id, r.quantity
-         FROM cheki_items i
-         JOIN cheki_records r ON r.id = i.record_id
-         WHERE i.id = ?`,
-        [id],
-      );
-      if (!item) throw new Error('Cheki item not found');
-      if (item.quantity <= 1) {
-        await this.db.runAsync('DELETE FROM cheki_records WHERE id = ?', [item.record_id]);
-        return;
+      for (const id of new Set(ids)) {
+        const item = await this.db.getFirstAsync<{ record_id: string; quantity: number }>(
+          `SELECT i.record_id, r.quantity FROM cheki_items i
+           JOIN cheki_records r ON r.id = i.record_id WHERE i.id = ?`, [id]);
+        if (!item) throw new Error('Cheki item not found');
+        if (item.quantity <= 1) {
+          await this.db.runAsync('DELETE FROM cheki_records WHERE id = ?', [item.record_id]);
+        } else {
+          await this.db.runAsync('DELETE FROM cheki_items WHERE id = ?', [id]);
+          await this.db.runAsync(
+            'UPDATE cheki_records SET quantity = quantity - 1, updated_at = ? WHERE id = ?',
+            [toISODateTime(), item.record_id]);
+        }
       }
-      await this.db.runAsync('DELETE FROM cheki_items WHERE id = ?', [id]);
-      await this.db.runAsync(
-        'UPDATE cheki_records SET quantity = quantity - 1, updated_at = ? WHERE id = ?',
-        [toISODateTime(), item.record_id],
-      );
     });
     this.changes.notify();
   }

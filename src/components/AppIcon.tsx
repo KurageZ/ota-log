@@ -90,7 +90,7 @@ export type AppIconName =
   | 'weiboImport'
   | 'widget';
 
-export type AppSFSymbolName = 'plus' | 'slider.horizontal.3' | 'square.and.arrow.up' | 'gearshape';
+export type AppSFSymbolName = 'ellipsis' | 'plus' | 'slider.horizontal.3' | 'square.and.arrow.up' | 'gearshape';
 
 type IconDefinition = {
   icon: LucideIconName;
@@ -164,7 +164,7 @@ const ICONS: Record<AppIconName, IconDefinition> = {
   mapPin: { icon: 'map-pin' },
   menuDrag: { icon: 'grip-vertical' },
   music: { icon: 'music' },
-  more: { icon: 'ellipsis' },
+  more: { icon: 'ellipsis', sfSymbol: 'ellipsis' },
   navigate: { icon: 'navigation' },
   oshi: { icon: 'heart' },
   person: { icon: 'user' },

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, Alert, Image, useWindowDimensions, ScrollView, ActivityIndicator, Platform, type LayoutChangeEvent,
+  BackHandler, View, Text, FlatList, TouchableOpacity, Alert, Image, useWindowDimensions, ScrollView, ActivityIndicator, Platform, type LayoutChangeEvent,
 } from 'react-native';
+import Animated, { cubicBezier } from 'react-native-reanimated';
+import { ChekiBatchEditSheet, type ChekiBatchPatch } from '../components/ChekiBatchEditSheet';
+import { MenuCard, MenuItem } from '../components/SettingsMenu';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useDB } from '../context/DBContext';
 import { Artist, Cheki, Event } from '../types/models';
@@ -32,6 +35,8 @@ import { showDeleteFailedAlert } from '../utils/failureAlert';
 import { useReducedMotionEnabled } from '../utils/useReducedMotionEnabled';
 import {
   hapticDeleteSuccess,
+  hapticToggle,
+  hapticSaveSuccess,
   hapticError,
   hapticFavoriteToggle,
 } from '../utils/haptics';
@@ -45,7 +50,7 @@ import {
   useAndroidCollapsibleTabHeader,
 } from '../components/AndroidCollapsibleTabHeader';
 import { SearchFilterBar } from '../components/SearchFilterBar';
-import { BottomSheetDialog } from '../components/BottomSheetDialog';
+import { BottomSheetAction, BottomSheetDialog } from '../components/BottomSheetDialog';
 import { FilterSheet, FilterSection, type FilterChipGroup, type FilterOption } from '../components/FilterSheet';
 import { ChekiDatePicker, type ChekiDatePickerMode } from '../components/ChekiDatePicker';
 import { DateFilterHeader } from '../components/DateFilterHeader';
@@ -103,7 +108,7 @@ type ChekiGalleryItem =
   | { type: 'record'; key: string; record: ChekiRecordWithItems }
   | { type: 'recordSectionHeader'; key: string; title: string; count: number }
   | { type: 'header'; key: string; groupKey: string; group: ChekiArtistGroup }
-  | { type: 'dateHeader'; key: string; title: string; count: number }
+  | { type: 'dateHeader'; key: string; title: string; count: number; ids: string[] }
   | { type: 'row'; key: string; groupKey: string; chekis: Cheki[]; viewerChekis: Cheki[]; isLastPhotoRow: boolean };
 
 function ChekiThumbnailButton({
@@ -113,8 +118,13 @@ function ChekiThumbnailButton({
   height,
   colors,
   onOpen,
-  displayMode,
+  displayMode, selection, selected, disabled, onSelect, onLongPress,
 }: {
+  selection: boolean;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onLongPress: () => void;
   cheki: Cheki;
   viewerChekis: Cheki[];
   width: number;
@@ -123,6 +133,7 @@ function ChekiThumbnailButton({
   onOpen: (cheki: Cheki, chekis: Cheki[], origin: FullscreenImageTransitionOrigin | null) => void;
   displayMode: 'portrait' | 'original';
 }) {
+  const reducedMotion = useReducedMotionEnabled();
   const thumbnailRef = useRef<View>(null);
   const thumbnailImageRef = useRef<Image>(null);
   const cancelPendingMeasurementRef = useRef<(() => void) | null>(null);
@@ -152,9 +163,15 @@ function ChekiThumbnailButton({
   return (
     <View ref={thumbnailRef} collapsable={false}>
       <TouchableOpacity
-        onPress={handlePress}
+        onPress={selection ? onSelect : handlePress}
+        onLongPress={onLongPress}
+        disabled={disabled}
+        accessibilityRole={selection ? 'checkbox' : 'button'}
+        accessibilityLabel="拍立得图片"
+        accessibilityState={{ checked: selected, disabled }}
         activeOpacity={0.8}
       >
+        <Animated.View style={{ transform: [{ scale: selected ? 0.92 : 1 }], transitionProperty: 'transform', transitionDuration: reducedMotion ? 0 : 120, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
         <ChekiGridThumbnail
           uri={cheki.photo_uri}
           width={width}
@@ -164,6 +181,15 @@ function ChekiThumbnailButton({
           variant={displayMode}
           spec={cheki.spec}
         />
+          <Animated.View pointerEvents="none" style={{
+            position: 'absolute', inset: 0,
+            borderWidth: 3, borderRadius: CHEKI_BARE_THUMBNAIL_RADIUS,
+            borderColor: colors.accent, backgroundColor: withAlpha(colors.accent, 0.12),
+            opacity: selected ? 1 : 0,
+            transitionProperty: 'opacity', transitionDuration: reducedMotion ? 0 : 120,
+            transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+          }} />
+        </Animated.View>
       </TouchableOpacity>
     </View>
   );
@@ -273,6 +299,7 @@ function buildDateGroupedAlbumGridItems(
       key: `date:${key}:header`,
       title: formatAlbumDate(key),
       count: groupChekis.length,
+      ids: groupChekis.map((cheki) => cheki.id),
     }, ...rows];
   });
 }
@@ -405,6 +432,12 @@ export default function ChekiLibraryScreen() {
   const chekiW = gridLayout.itemWidth;
   const chekiH = gridLayout.itemHeight;
 
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchActionsVisible, setBatchActionsVisible] = useState(false);
+  const [batchEdit, setBatchEdit] = useState(false);
+  const [batchDelete, setBatchDelete] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [browseItems, setBrowseItems] = useState<ChekiBrowseItem[]>([]);
   const [recordList, setRecordList] = useState<ChekiRecordWithItems[]>([]);
   const [artistMap, setArtistMap] = useState<Map<string, Artist>>(new Map());
@@ -546,6 +579,57 @@ export default function ChekiLibraryScreen() {
       searchTokens,
     ],
   );
+  const visibleIds = useMemo(() => new Set(filteredChekiList.map((item) => item.id)), [filteredChekiList]);
+  const selectionIds = useMemo(() => (selectedIds ?? []).filter((id) => visibleIds.has(id)), [selectedIds, visibleIds]);
+  useEffect(() => {
+    setSelectedIds((current) => {
+      if (isRecordMode) return null;
+      if (current === null) return current;
+      const next = current.filter((id) => visibleIds.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [isRecordMode, visibleIds]);
+  useFocusEffect(useCallback(() => {
+    if (selectedIds === null || batchActionsVisible || batchEdit || batchDelete) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!batchBusy) setSelectedIds(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [selectedIds, batchActionsVisible, batchEdit, batchDelete, batchBusy]));
+
+  const toggleSelection = useCallback((ids: string[]) => {
+    setSelectedIds((current) => toggleBatchSelection(current ?? [], ids));
+  }, []);
+  const enterSelection = useCallback((id: string) => {
+    if (selectedIds === null) {
+      hapticToggle(true);
+      setSelectedIds([id]);
+    }
+  }, [selectedIds]);
+  const applyBatch = async (patch?: ChekiBatchPatch) => {
+    if (batchBusy || !selectionIds.length) return;
+    setBatchBusy(true);
+    setBatchError(null);
+    try {
+      if (patch) await db.chekiRecords.updateItems(selectionIds, patch);
+      else await db.chekiRecords.deleteItems(selectionIds);
+    } catch (error) {
+      hapticError();
+      setBatchError(`操作失败：${error instanceof Error ? error.message : String(error)}`);
+      setBatchBusy(false);
+      return;
+    }
+    if (patch) hapticSaveSuccess();
+    else hapticDeleteSuccess();
+    setBatchEdit(false);
+    setBatchDelete(false);
+    setSelectedIds(null);
+    try { await load(); }
+    catch (error) { Alert.alert('刷新失败', `修改已保存，请重新打开页面。${error instanceof Error ? error.message : String(error)}`); }
+    finally { setBatchBusy(false); }
+  };
+
   const filteredRecordList = useMemo(
     () => {
       if (!isRecordMode) return [];
@@ -963,7 +1047,16 @@ export default function ChekiLibraryScreen() {
     }
   }, [db]);
 
-  const renderHeaderActions = useCallback(() => (
+  const renderHeaderActions = useCallback(() => selectedIds !== null && !isRecordMode ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="多选操作" disabled={batchBusy} onPress={() => setBatchActionsVisible(true)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <AppIcon name="more" size={24} color={colors.accent} />
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="取消多选" disabled={batchBusy} onPress={() => setSelectedIds(null)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={{ color: colors.accent, fontSize: 16 }}>取消</Text>
+      </TouchableOpacity>
+    </View>
+  ) : (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <TouchableOpacity
         accessibilityLabel="电子切册显示选项"
@@ -983,7 +1076,7 @@ export default function ChekiLibraryScreen() {
         <AppIcon name="add" size={24} color={colors.accent} />
       </TouchableOpacity>
     </View>
-  ), [colors.accent, openUnifiedCreate]);
+  ), [colors.accent, openUnifiedCreate, selectedIds, isRecordMode, batchBusy]);
 
   const openViewer = useCallback((
     cheki: Cheki,
@@ -1041,7 +1134,13 @@ export default function ChekiLibraryScreen() {
     }
 
     if (item.type === 'dateHeader') {
-      return <EventSectionHeader title={item.title} count={item.count} colors={colors} />;
+      const checked = item.ids.every((id) => selectionIds.includes(id));
+      return <EventSectionHeader title={item.title} count={item.count} colors={colors} trailing={selectedIds !== null ? (
+        <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={`${item.title}：选中此分组`} accessibilityState={{ checked, disabled: batchBusy }} disabled={batchBusy}
+          onPress={() => toggleSelection(item.ids)} style={{ marginLeft: 'auto', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <AppIcon name="checkbox" variant={checked ? 'selected' : 'unselected'} size={24} color={checked ? colors.accent : colors.textSecondary} />
+        </TouchableOpacity>
+      ) : null} />;
     }
 
     if (item.type === 'header') {
@@ -1055,7 +1154,11 @@ export default function ChekiLibraryScreen() {
       return (
         <TouchableOpacity
           activeOpacity={item.group.artist ? 0.7 : 1}
-          onPress={item.group.artist ? () => router.push(`/artists/${item.group.artist!.id}`) : undefined}
+          accessibilityRole={selectedIds !== null ? 'checkbox' : 'button'}
+          accessibilityLabel={selectedIds !== null ? `${display?.title ?? '未关联艺人'}：选中此分组` : display?.title}
+          accessibilityState={{ checked: selectedIds !== null && item.group.chekis.every((cheki) => selectionIds.includes(cheki.id)), disabled: batchBusy }}
+          onPress={selectedIds !== null ? () => toggleSelection(item.group.chekis.map((cheki) => cheki.id)) : item.group.artist ? () => router.push(`/artists/${item.group.artist!.id}`) : undefined}
+          disabled={batchBusy}
           style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 10, gap: 8 }}
         >
           <View>
@@ -1081,7 +1184,10 @@ export default function ChekiLibraryScreen() {
               </Text>
             </View>
           </View>
-          {item.group.artist ? <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} /> : null}
+          {selectedIds !== null ? <View style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <AppIcon name="checkbox" variant={item.group.chekis.every((cheki) => selectionIds.includes(cheki.id)) ? 'selected' : 'unselected'} size={24} color={item.group.chekis.every((cheki) => selectionIds.includes(cheki.id)) ? colors.accent : colors.textSecondary} />
+          </View> : null}
+          {selectedIds === null && item.group.artist ? <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} /> : null}
         </TouchableOpacity>
       );
     }
@@ -1102,6 +1208,11 @@ export default function ChekiLibraryScreen() {
           <ChekiThumbnailButton
             key={cheki.id}
             cheki={cheki}
+            selection={selectedIds !== null}
+            selected={selectionIds.includes(cheki.id)}
+            disabled={batchBusy}
+            onSelect={() => toggleSelection([cheki.id])}
+            onLongPress={() => enterSelection(cheki.id)}
             viewerChekis={item.viewerChekis}
             width={albumDisplayMode === 'original' ? chekiW : getChekiAlbumFrame(cheki.spec, chekiW, rowHeight).width}
             height={albumDisplayMode === 'original' ? chekiH : getChekiAlbumFrame(cheki.spec, chekiW, rowHeight).height}
@@ -1113,6 +1224,7 @@ export default function ChekiLibraryScreen() {
       </View>
     );
   }, [
+    selectedIds, selectionIds, batchBusy, toggleSelection, enterSelection,
     artistNameMap,
     chekiH,
     chekiW,
@@ -1158,6 +1270,10 @@ export default function ChekiLibraryScreen() {
               largeTitleStyle={androidHeader.largeTitleStyle}
             />
           ) : null}
+          {selectedIds !== null && !isRecordMode ? <View style={{ marginBottom: 12, gap: 8 }}>
+            <Text style={{ color: colors.text, fontSize: 16 }}>已选择 {selectionIds.length} 张</Text>
+
+          </View> : null}
           <View onLayout={handleGalleryHeaderLayout} style={{ marginBottom: 8 }}>
             <SearchFilterBar
               keyword={keyword}
@@ -1208,6 +1324,23 @@ export default function ChekiLibraryScreen() {
 
   const screenOverlays = (
     <>
+      <BottomSheetDialog visible={batchActionsVisible && selectedIds !== null && !isRecordMode} title={`已选择 ${selectionIds.length} 张`} onClose={() => setBatchActionsVisible(false)}>
+            <MenuCard>
+              <MenuItem icon="checkbox" label={selectionIds.length === visibleIds.size && visibleIds.size > 0 ? '取消全选' : '全选当前结果'} disabled={batchBusy || !visibleIds.size} onPress={() => toggleSelection([...visibleIds])} />
+              <MenuItem icon="edit" label="批量修改元数据" disabled={batchBusy || !selectionIds.length} onPress={() => { setBatchActionsVisible(false); setBatchError(null); setBatchEdit(true); }} />
+              <MenuItem icon="trash" label="删除所选拍立得" tint={colors.danger} disabled={batchBusy || !selectionIds.length} onPress={() => { setBatchActionsVisible(false); setBatchError(null); setBatchDelete(true); }} />
+              <MenuItem icon="close" label="取消多选" isLast disabled={batchBusy} onPress={() => { setBatchActionsVisible(false); setSelectedIds(null); }} />
+            </MenuCard>
+      </BottomSheetDialog>
+      {batchEdit ? <ChekiBatchEditSheet count={selectionIds.length} selectedIds={selectionIds} records={recordList} artists={[...artistMap.values()]} events={[...eventMap.values()]} busy={batchBusy} error={batchError} onClose={() => setBatchEdit(false)} onSave={(patch) => void applyBatch(patch)} /> : null}
+      <BottomSheetDialog visible={batchDelete} title="删除所选拍立得" dismissible={!batchBusy} onClose={() => setBatchDelete(false)}>
+        <View style={{ gap: 16 }}>
+          <Text style={{ color: colors.text }}>确定删除所选的 {selectionIds.length} 张拍立得？记录数量会相应减少，此操作不可撤销。</Text>
+          {batchError ? <Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{batchError}</Text> : null}
+          <BottomSheetAction label="确认删除" loading={batchBusy} disabled={!selectionIds.length} style={{ backgroundColor: colors.danger }} onPress={() => void applyBatch()} />
+          <BottomSheetAction label="取消" variant="secondary" disabled={batchBusy} onPress={() => setBatchDelete(false)} />
+        </View>
+      </BottomSheetDialog>
       <ChekiViewerModal
         visible={viewerState !== null}
         items={viewerItems}
@@ -1449,6 +1582,13 @@ export default function ChekiLibraryScreen() {
   return (
     <>
       {galleryList}
+      {selectedIds !== null && !isRecordMode ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button accessibilityLabel="多选操作" icon={getAppIconSFSymbol('more')} disabled={batchBusy} onPress={() => setBatchActionsVisible(true)} />
+          <Stack.Toolbar.Spacer width={8} />
+          <Stack.Toolbar.Button accessibilityLabel="取消多选" disabled={batchBusy} onPress={() => setSelectedIds(null)} separateBackground>取消</Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : (
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel="电子切册显示选项"
@@ -1463,6 +1603,7 @@ export default function ChekiLibraryScreen() {
           separateBackground
         />
       </Stack.Toolbar>
+      )}
       {screenOverlays}
     </>
   );

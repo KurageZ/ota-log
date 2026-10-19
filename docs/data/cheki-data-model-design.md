@@ -139,7 +139,7 @@ Record：数量 5、派生总价 ¥500
 - 创建 Record 时必须按 quantity 同时创建等量 Item；Item 可以暂时没有 Image。
 - Repository 负责给调用方返回明确错误；SQLite 约束和 Trigger 负责阻止绕过 Repository 的非法写入。
 - 删除 Image 不得连带删除 Item；没有 Image 的 Item 仍代表一张实体拍立得。
-- `record_id`、`item_id` 和 Item 跨 Record 移动不能通过普通更新接口修改，若未来需要移动必须设计显式事务。
+- `record_id`、`item_id` 不能通过普通单张更新接口修改。相册批量修改记录字段通过 `updateItems` 的显式事务处理：完整选择原地更新，部分选择且字段实际变化时按来源拆分，先创建目标 Record，再移动原 Item，最后减少源 quantity。目标继承源批次备注与 created_at，保留 Item/Image ID、URI、顺序和单张属性；无图及未选中 Item 留在源记录。跨来源不合并，整个批次失败回滚，成功后统一通知。
 
 ### 6.2 Repository 与兼容层
 

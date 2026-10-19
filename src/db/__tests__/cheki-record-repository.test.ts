@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
-import { ChekiRecordRepository } from '../../repositories/ChekiRecordRepository';
+import { ChekiRecordRepository, planChekiBatchRecordUpdates } from '../../repositories/ChekiRecordRepository';
 
 describe('ChekiRecordRepository', () => {
   let raw: Database.Database;
@@ -20,6 +20,146 @@ describe('ChekiRecordRepository', () => {
   });
 
   afterEach(() => raw.close());
+
+  test('batch metadata updates only chosen fields and items, including explicit clears', async () => {
+    const record = await repository.createRecordWithItems({ quantity: 3, unit_price: 80,
+      items: [{ frontUri: 'file:///a.jpg', notes: 'keep' }, { frontUri: 'file:///b.jpg', notes: 'clear' }] });
+    const items = (await repository.findRecordById(record.id))!.items;
+    const listener = jest.fn();
+    repository.subscribeToChanges(listener);
+    await repository.updateItems([items[0].id, items[1].id], { isFavorite: true });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect((await repository.findItemById(items[0].id))!).toMatchObject({ unit_price: 80, notes: 'keep', is_favorite: 1 });
+    await repository.updateItems([items[1].id], { unitPrice: 0, notes: null, spec: 'square', isFavorite: false });
+    expect((await repository.findItemById(items[1].id))!).toMatchObject({ unit_price: 0, notes: null, spec: 'square', is_favorite: 0 });
+    expect((await repository.findItemById(items[2].id))!).toMatchObject({ unit_price: 80, is_favorite: 0 });
+    expect((await repository.findRecordById(record.id))!.quantity).toBe(3);
+    expect((await repository.findItemById(items[0].id))!.images[0].photo_uri).toBe('file:///a.jpg');
+  });
+
+  test('batch delete handles shared records, remaining imageless items, and duplicate ids', async () => {
+    const first = await repository.createRecord({ quantity: 3 });
+    const second = await repository.createRecordWithItems({ quantity: 1, items: [{ frontUri: 'file:///a.jpg', backUri: 'file:///back.jpg' }] });
+    const firstItems = (await repository.findRecordById(first.id))!.items;
+    const secondItem = (await repository.findRecordById(second.id))!.items[0];
+    const listener = jest.fn();
+    repository.subscribeToChanges(listener);
+    await repository.deleteItems([firstItems[0].id, firstItems[1].id, secondItem.id, firstItems[0].id]);
+    expect((await repository.findRecordById(first.id))!.quantity).toBe(1);
+    expect((await repository.findRecordById(first.id))!.items.map((item) => item.id)).toEqual([firstItems[2].id]);
+    expect(await repository.findRecordById(second.id)).toBeNull();
+    expect(raw.prepare('SELECT COUNT(*) AS count FROM cheki_item_images').get()).toEqual({ count: 0 });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('batch mutations roll back earlier items on a later failure without notifying', async () => {
+    const record = await repository.createRecord({ quantity: 2, unit_price: 80 });
+    const items = (await repository.findRecordById(record.id))!.items;
+    const listener = jest.fn();
+    repository.subscribeToChanges(listener);
+    const adapter = createAsyncSQLiteAdapter(raw);
+    let updates = 0;
+    const failing = new ChekiRecordRepository({
+      ...adapter,
+      runAsync: async (sql: string, params?: unknown[]) => {
+        if (sql.startsWith('UPDATE cheki_items') && ++updates === 2) throw new Error('write failed');
+        return adapter.runAsync(sql, params as never);
+      },
+    } as typeof adapter);
+    failing.subscribeToChanges(listener);
+    await expect(failing.updateItems(items.map((item) => item.id), { unitPrice: 10 })).rejects.toThrow('write failed');
+    expect((await repository.findRecordById(record.id))!.items.map((item) => item.unit_price)).toEqual([80, 80]);
+    await expect(repository.deleteItems([items[0].id, 'missing'])).rejects.toThrow('not found');
+    expect((await repository.findRecordById(record.id))!.quantity).toBe(2);
+    expect((await repository.findRecordById(record.id))!.items).toHaveLength(2);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test('splits only selected items, retaining images, metadata, ordering, and global totals', async () => {
+    raw.prepare("INSERT INTO artists (id, name, created_at) VALUES ('new-artist', 'New', '2026-01-01')").run();
+    raw.prepare("INSERT INTO events (id, title, status, created_at, updated_at) VALUES ('new-event', 'Live', 'completed', '2026-01-01', '2026-01-01')").run();
+    const source = await repository.createRecordWithItems({ quantity: 4, unit_price: 80, date: '2025-01-01', notes: 'batch notes',
+      items: [{ frontUri: 'file:///a.jpg', backUri: 'file:///back.jpg', notes: 'item notes', spec: 'square' },
+        { frontUri: 'file:///b.jpg' }, { frontUri: 'file:///c.jpg' }] });
+    await repository.setItemFavorite(source.items[0].id, true);
+    const original = (await repository.findRecordById(source.id))!;
+    const before = await repository.getStatistics();
+    const ids = [source.items[2].id, source.items[0].id, source.items[0].id];
+    const patch = { artist_id: 'new-artist', event_id: 'new-event', date: '2026-10-19' };
+    expect(planChekiBatchRecordUpdates([original], ids, patch)).toHaveLength(1);
+    expect(planChekiBatchRecordUpdates([original], ids, patch)[0].split).toBe(true);
+    const listener = jest.fn();
+    repository.subscribeToChanges(listener);
+    await repository.updateItems(ids, { record: patch });
+    const records = await repository.findRecords();
+    expect(records).toHaveLength(2);
+    const remaining = records.find((record) => record.id === source.id)!;
+    const moved = records.find((record) => record.id !== source.id)!;
+    expect(remaining).toMatchObject({ quantity: 2, date: '2025-01-01', artist_id: null, event_id: null, notes: 'batch notes' });
+    expect(remaining.items).toEqual([original.items[1], original.items[3]]);
+    expect(moved).toMatchObject({ ...patch, quantity: 2, notes: 'batch notes', created_at: original.created_at });
+    expect(moved.items.map((item) => item.id)).toEqual([source.items[0].id, source.items[2].id]);
+    for (const item of moved.items) {
+      const old = original.items.find((entry) => entry.id === item.id)!;
+      expect(item).toEqual({ ...old, record_id: moved.id, updated_at: item.updated_at });
+    }
+    expect(await repository.getStatistics()).toEqual(before);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('updates complete records in place, keeps source batches separate, and ignores unchanged values', async () => {
+    const first = await repository.createRecord({ quantity: 2, date: '2026-01-01' });
+    const second = await repository.createRecord({ quantity: 2, date: '2026-02-01' });
+    const third = await repository.createRecord({ quantity: 2, date: '2026-03-01' });
+    const a = (await repository.findRecordById(first.id))!;
+    const b = (await repository.findRecordById(second.id))!;
+    const c = (await repository.findRecordById(third.id))!;
+    await repository.updateItems([a.items[0].id], { record: { date: a.date, artist_id: null }, notes: 'single note' });
+    expect(await repository.findRecords()).toHaveLength(3);
+    expect((await repository.findItemById(a.items[0].id))!.record_id).toBe(a.id);
+    const ids = [...a.items.map((item) => item.id), b.items[0].id, c.items[0].id];
+    expect(planChekiBatchRecordUpdates([a, b, c], ids, { date: null }).filter((entry) => entry.split)).toHaveLength(2);
+    await repository.updateItems(ids, { record: { date: null }, unitPrice: 10 });
+    const records = await repository.findRecords();
+    expect(records).toHaveLength(5);
+    expect(records.find((record) => record.id === a.id)).toMatchObject({ date: null, quantity: 2 });
+    expect(records.filter((record) => record.date === null)).toHaveLength(3);
+    expect(records.every((record) => record.quantity === record.items.length)).toBe(true);
+    expect((await repository.findItemById(b.items[1].id))!.unit_price).toBe(0);
+    expect((await repository.findItemById(a.items[0].id))!.unit_price).toBe(10);
+  });
+
+  test('clears associations explicitly and rejects invalid dates without writes', async () => {
+    raw.prepare("INSERT INTO artists (id, name, created_at) VALUES ('a', 'A', '2026-01-01')").run();
+    raw.prepare("INSERT INTO events (id, title, status, created_at, updated_at) VALUES ('e', 'Live', 'completed', '2026-01-01', '2026-01-01')").run();
+    const record = await repository.createRecordWithItems({ quantity: 1, artist_id: 'a', event_id: 'e', date: '2026-01-01' });
+    await expect(repository.updateItems([record.items[0].id], { record: { date: '2026-02-30' } })).rejects.toThrow('valid');
+    expect((await repository.findRecordById(record.id))!.date).toBe('2026-01-01');
+    await repository.updateItems([record.items[0].id], { record: { artist_id: null, event_id: null } });
+    expect(await repository.findRecordById(record.id)).toMatchObject({ artist_id: null, event_id: null, date: '2026-01-01' });
+  });
+
+  test('rolls back splits and earlier metadata writes when a later item update fails', async () => {
+    const record = await repository.createRecordWithItems({ quantity: 3, date: '2026-01-01', items: [{ frontUri: 'file:///a.jpg' }, { frontUri: 'file:///b.jpg' }] });
+    const original = await repository.findRecords();
+    const adapter = createAsyncSQLiteAdapter(raw);
+    let updates = 0;
+    const failing = new ChekiRecordRepository({ ...adapter,
+      runAsync: async (sql: string, params?: unknown[]) => {
+        if (sql.startsWith('UPDATE cheki_items SET unit_price') && ++updates === 2) throw new Error('write failed');
+        return adapter.runAsync(sql, params as never);
+      },
+    } as typeof adapter, () => `split-${nextId++}`);
+    const listener = jest.fn();
+    failing.subscribeToChanges(listener);
+    const ids = record.items.slice(0, 2).map((item) => item.id);
+    await expect(failing.updateItems(ids, { record: { date: '2026-10-19' }, unitPrice: 99 })).rejects.toThrow('write failed');
+    expect(await repository.findRecords()).toEqual(original);
+    expect(listener).not.toHaveBeenCalled();
+    await failing.updateItems(ids, { record: { date: '2026-10-19' }, unitPrice: 99 });
+    expect(await repository.findRecords()).toHaveLength(2);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 
   test('creates one physical item per quantity with a shared integer unit price', async () => {
     const record = await repository.createRecord({ quantity: 3, unit_price: 80 });
