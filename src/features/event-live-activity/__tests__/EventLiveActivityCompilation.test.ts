@@ -78,11 +78,62 @@ function descendants(node: WidgetNode | undefined): WidgetNode[] {
 }
 
 describe('EventLiveActivity compilation', () => {
+  test.each(['light', 'dark'] as const)('renders a bounded small banner in %s mode', (colorScheme) => {
+    const result = compileLiveActivity()({
+      ...props,
+      eventTitle: '一个很长的活动标题'.repeat(10),
+      eventImageUri: 'file:///widgets/poster.jpg',
+      currentArtistAvatarUri: 'file:///widgets/artist.jpg',
+    }, { colorScheme });
+    const nodes = descendants(result.bannerSmall);
+    const texts = nodes.filter((node) => node.type === 'Text');
+    expect(texts.map((node) => node.props.children)).toEqual([
+      '一个很长的活动标题'.repeat(10), '进行中 · 星空舞台', '下一项 20:00 · 特典会',
+    ]);
+    expect(texts.every((node) => node.props.modifiers?.some((modifier) => (
+      modifier.name === 'lineLimit' && modifier.args[0] === 1
+    )))).toBe(true);
+    expect(nodes.some((node) => node.type === 'Image')).toBe(false);
+    expect(texts[1].props.modifiers).toContainEqual({
+      name: 'foregroundStyle', args: [colorScheme === 'dark' ? props.darkAccent : props.lightAccent],
+    });
+  });
+
+  test('small banner distinguishes upcoming, timetable gaps, and ended activities', () => {
+    const render = compileLiveActivity();
+    const texts = (overrides: Partial<EventLiveActivityProps>) => descendants(
+      render({ ...props, ...overrides }, { colorScheme: 'dark' }).bannerSmall,
+    ).filter((node) => node.type === 'Text').map((node) => node.props.children);
+    expect(texts({ phase: 'upcoming', countdownKind: 'opens' })).toEqual([
+      props.eventTitle, '即将开场', props.upcomingDetails,
+    ]);
+    expect(texts({ currentEntryTitle: undefined })).toEqual([
+      props.eventTitle, '待下一项', '下一项 20:00 · 特典会',
+    ]);
+    expect(texts({ nextEntryTitle: undefined })).toEqual([
+      props.eventTitle, '进行中 · 星空舞台',
+    ]);
+    expect(texts({ phase: 'ended' })).toEqual([props.eventTitle, '已结束']);
+  });
+
+  test.each(['countdown', 'elapsed'] as const)('small banner preserves the native %s timer without a timetable', (timerMode) => {
+    const result = compileLiveActivity()({
+      ...props, hasTimetable: false, timerMode, timerStartAt: props.updatedAt,
+    }, { colorScheme: 'light' });
+    const nodes = descendants(result.bannerSmall);
+    const timer = nodes.find((node) => node.props.timerInterval);
+    expect(timer?.props.countsDown).toBe(timerMode === 'countdown');
+    expect(nodes.some((node) => node.props.children === (
+      timerMode === 'elapsed' ? '已开始' : '距结束'
+    ))).toBe(true);
+    expect(nodes.some((node) => String(node.props.children).includes('下一项'))).toBe(false);
+  });
+
   test('serializes and renders all required presentations in isolation', () => {
     const render = compileLiveActivity();
     const result = render(props, { colorScheme: 'light' });
     expect(result.banner).toBeDefined();
-    expect(result.bannerSmall).toBeUndefined();
+    expect(result.bannerSmall).toBeDefined();
     expect(result.compactLeading).toBeDefined();
     expect(result.compactTrailing).toBeDefined();
     expect(result.minimal).toBeDefined();

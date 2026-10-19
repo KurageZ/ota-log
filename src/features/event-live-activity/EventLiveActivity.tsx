@@ -289,6 +289,72 @@ const EventLiveActivityView = (
 
   return {
     banner,
+    // WidgetKit selects this for the small activity family (including Apple Watch).
+    // Keep three single-line rows; the lock-screen poster cannot fit this surface.
+    bannerSmall: (
+      <VStack
+        alignment="leading"
+        spacing={3}
+        modifiers={[
+          padding({ horizontal: 10, vertical: 6 }),
+          accessibilityElement('combine'),
+          accessibilityLabel(accessibilityText),
+        ]}
+      >
+        <Text modifiers={[
+          font({ size: 13, weight: 'bold' }),
+          foregroundStyle(primaryStyle),
+          lineLimit(1),
+          minimumScaleFactor(0.85),
+        ]}>
+          {props.eventTitle}
+        </Text>
+        <Text modifiers={[
+          font({ size: 12, weight: 'semibold' }),
+          foregroundStyle(accent),
+          lineLimit(1),
+          minimumScaleFactor(0.85),
+        ]}>
+          {props.phase === 'running' && props.hasTimetable && props.currentEntryTitle
+            ? `进行中 · ${props.currentEntryTitle}`
+            : isUpcoming || isEnded ? statusLabel : compactStatusLabel}
+        </Text>
+        {!isEnded && (isUpcoming ? (
+          props.upcomingDetails ? (
+            <Text modifiers={[
+              font({ size: 11 }), foregroundStyle(secondaryStyle), lineLimit(1),
+            ]}>
+              {props.upcomingDetails}
+            </Text>
+          ) : null
+        ) : props.hasTimetable ? (
+          props.nextEntryTitle ? (
+            <Text modifiers={[
+              font({ size: 11 }), foregroundStyle(secondaryStyle), lineLimit(1),
+            ]}>
+              {`下一项 ${props.nextEntryTime ? `${props.nextEntryTime} · ` : ''}${props.nextEntryTitle}`}
+            </Text>
+          ) : null
+        ) : countdownTarget ? (
+          <HStack spacing={4} alignment="firstTextBaseline">
+            <Text modifiers={[
+              font({ size: 11 }), foregroundStyle(secondaryStyle), lineLimit(1),
+            ]}>
+              {timerLabel}
+            </Text>
+            <Text
+              timerInterval={{ lower: timerLower, upper: countdownTarget }}
+              countsDown={!isElapsedTimer}
+              modifiers={[
+                font({ size: 12, weight: 'semibold', design: 'rounded' }),
+                foregroundStyle(primaryStyle), monospacedDigit(), lineLimit(1),
+                minimumScaleFactor(0.85),
+              ]}
+            />
+          </HStack>
+        ) : null)}
+      </VStack>
+    ),
     compactLeading: compactIdentity,
     compactTrailing: compactStatusText,
     minimal: compactIdentity,
