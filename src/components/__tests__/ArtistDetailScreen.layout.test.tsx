@@ -53,6 +53,8 @@ const mockDb = {
 
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 88 }));
 
+let mockFocusCallback: () => void | (() => void);
+
 jest.mock('expo-router', () => {
   const ReactModule = require('react');
   return {
@@ -63,6 +65,7 @@ jest.mock('expo-router', () => {
     router: { back: jest.fn(), canGoBack: () => true, push: jest.fn(), replace: jest.fn() },
     useLocalSearchParams: () => ({ id: 'artist-1' }),
     useFocusEffect: (callback: () => void | (() => void)) => {
+      mockFocusCallback = callback;
       ReactModule.useEffect(callback, [callback]);
     },
   };
@@ -206,6 +209,31 @@ describe('ArtistDetailScreen background layout', () => {
   afterEach(() => {
     act(() => renderer.unmount());
     jest.clearAllMocks();
+  });
+
+  test('keeps the list mounted while refreshing on return and applies updated events', async () => {
+    await act(async () => {
+      renderer = create(<ArtistDetailScreen />);
+    });
+    const list = renderer.root.findByType(FlatList);
+    let resolveEvents!: (events: object[]) => void;
+    mockDb.events.findByArtistId.mockReturnValueOnce(new Promise((resolve) => {
+      resolveEvents = resolve;
+    }));
+
+    await act(async () => {
+      mockFocusCallback();
+    });
+    expect(renderer.root.findByType(FlatList)).toBe(list);
+
+    const updatedEvent = { id: 'event-1', title: '更新后的活动', event_date: '2026-10-19', status: 'attended' };
+    await act(async () => {
+      resolveEvents([updatedEvent]);
+    });
+    expect(renderer.root.findByType(FlatList)).toBe(list);
+    expect(list.props.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'event', event: updatedEvent }),
+    ]));
   });
 
   test('keeps embedded header controls below the status area while the hero remains edge-to-edge', async () => {

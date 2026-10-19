@@ -143,6 +143,7 @@ export function ArtistDetailScreen({
   const usesNativeHeader = isIOS && !embedded;
 
   const [loading, setLoading] = useState(true);
+  const loadedArtistId = useRef<string | null>(null);
   const [artist, setArtist] = useState<Artist | null>(null);
   const [parentArtist, setParentArtist] = useState<Artist | null>(null);
   const [currentGroupCount, setCurrentGroupCount] = useState(0);
@@ -205,7 +206,7 @@ export function ArtistDetailScreen({
       return;
     }
 
-    setLoading(true);
+    setLoading(loadedArtistId.current !== id);
     const [config, currentArtist, artistEvents, chekis, manuals, memberArtists, allEvents] = await Promise.all([
       db.userConfig.getConfig(),
       db.artists.findById(id),
@@ -269,6 +270,7 @@ export function ArtistDetailScreen({
     }
 
     setEvents(artistEvents);
+    loadedArtistId.current = id;
     setLoading(false);
   }, [db, id]);
 
