@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { ScrollView as GestureHandlerScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   GlassView,
@@ -70,6 +71,12 @@ const ARTIST_HERO_CONTENT_OFFSET = 96;
 const BACKDROP_TRANSITION_HEIGHT = 96;
 const TAB_KEYS = ['events', 'cheki'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
+type ArtistListItem = ArtistChekiListItem
+  | { type: 'tabs'; key: 'tabs' }
+  | { type: 'summary'; key: 'summary' }
+  | { type: 'month'; key: string; title: string; count: number }
+  | { type: 'event'; key: string; event: Event };
+
 type ArtistChekiListItem =
   | { type: 'row'; key: string; chekis: Cheki[]; isLastPhotoRow: boolean }
   | { type: 'manual'; key: 'manual'; entries: ChekiManualEntry[] };
@@ -127,6 +134,8 @@ export function ArtistDetailScreen({
   const id = artistId ?? routeId;
   const db = useDB();
   const insets = useSafeAreaInsets();
+  const nativeHeaderHeight = useHeaderHeight();
+  const headerHeight = useSharedValue(0);
   const { width: windowWidth, height: screenHeight } = useWindowDimensions();
   const screenWidth = availableWidth ?? windowWidth;
   const { colors, isDark, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
@@ -148,12 +157,14 @@ export function ArtistDetailScreen({
   const [manualEntries, setManualEntries] = useState<ChekiManualEntry[]>([]);
   const [viewerSelectedId, setViewerSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('events');
-  const [tabRemountKey, setTabRemountKey] = useState<Record<TabKey, number>>({ events: 0, cheki: 0 });
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [switchOffset, setSwitchOffset] = useState(0);
+  const listRef = useRef<FlatList<ArtistListItem>>(null);
+  const contentOffsets = useRef<Record<TabKey, number>>({ events: 0, cheki: 0 });
+  const pendingScrollOffset = useRef<number | null>(null);
   const [attributesSheetVisible, setAttributesSheetVisible] = useState(false);
 
   const scrollY = useSharedValue(0);
-  const eventsScrollY = useSharedValue(0);
-  const chekiScrollY = useSharedValue(0);
   const hasBackground = Boolean(artist?.background_uri);
 
   useEffect(() => {
@@ -174,12 +185,7 @@ export function ArtistDetailScreen({
       subscription.remove();
     };
   }, []);
-  const eventsScrollHandler = useAnimatedScrollHandler((event) => {
-    eventsScrollY.value = event.contentOffset.y;
-    scrollY.value = event.contentOffset.y;
-  });
-  const chekiScrollHandler = useAnimatedScrollHandler((event) => {
-    chekiScrollY.value = event.contentOffset.y;
+  const scrollHandler = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y;
   });
 
@@ -358,21 +364,52 @@ export function ArtistDetailScreen({
     opacity: interpolate(scrollY.value, [headerFadeStart, headerFadeEnd], [0, 1], Extrapolation.CLAMP),
     transform: [{ translateY: interpolate(scrollY.value, [headerFadeStart, headerFadeEnd], [8, 0], Extrapolation.CLAMP) }],
   }));
+  const stickyTop = usesNativeHeader ? nativeHeaderHeight : compactHeaderHeight;
+  // The native sticky wrapper pins at y=0; move its child only through the
+  // navigation-bar offset so it starts sticking below the bar instead.
+  const stickyTabsStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.min(stickyTop, Math.max(0, scrollY.value - headerHeight.value + stickyTop)) }],
+  }));
+  const stickyTopBackgroundStyle = useAnimatedStyle(() => ({
+    opacity: headerHeight.value > 0 && scrollY.value >= headerHeight.value - stickyTop ? 1 : 0,
+  }));
   const handleSelectTab = useCallback((tab: TabKey) => {
-    const nextScrollY = tab === 'events' ? eventsScrollY.value : chekiScrollY.value;
-    scrollY.value = nextScrollY;
-    setTabRemountKey((prev) => {
-      const leaving = tab === 'events' ? 'cheki' : 'events';
-      return { ...prev, [leaving]: prev[leaving] + 1 };
-    });
+    if (tab === activeTab) return;
+    const pinnedOffset = Math.max(0, headerHeight.value - stickyTop);
+    const currentOffset = scrollY.value;
+    contentOffsets.current[activeTab] = Math.max(0, currentOffset - pinnedOffset);
+    // While the hero is visible, keep it in place. Once pinned, restore only
+    // the destination tab's content position below the shared controls.
+    const targetOffset = currentOffset < pinnedOffset
+      ? currentOffset
+      : pinnedOffset + contentOffsets.current[tab];
+    // Do not issue a native scroll command while the header is visible, or
+    // when both tabs already share the same offset. Automatic iOS insets are
+    // managed by the scroll view itself in that case.
+    pendingScrollOffset.current = currentOffset >= pinnedOffset && targetOffset !== currentOffset
+      ? targetOffset
+      : null;
+    setSwitchOffset(Math.max(0, targetOffset));
     setActiveTab(tab);
-  }, [chekiScrollY, eventsScrollY, scrollY]);
+  }, [activeTab, headerHeight, scrollY, stickyTop]);
+
+  useLayoutEffect(() => {
+    if (pendingScrollOffset.current === null) return;
+    const offset = pendingScrollOffset.current;
+    pendingScrollOffset.current = null;
+    scrollY.value = offset;
+    listRef.current!.scrollToOffset({ offset, animated: false });
+  }, [activeTab, scrollY]);
 
   const chekiCellW = Math.floor((screenWidth - 32 - 16) / 3);
   const chekiCellH = chekiDisplayMode === 'original'
     ? chekiCellW
     : Math.round((chekiCellW * 86) / 54);
   const eventSections = useMemo(() => buildEventMonthSections(events), [events]);
+  const artistEventItems = useMemo<ArtistListItem[]>(() => eventSections.flatMap((section) => [
+    { type: 'month', key: `month:${section.key}`, title: section.title, count: section.data.length },
+    ...section.data.map((event): ArtistListItem => ({ type: 'event', key: `event:${event.id}`, event })),
+  ]), [eventSections]);
   const viewerItems = useMemo(
     () => buildChekiViewerItems(chunkChekiPhysicalRows(chekiList, 3, chekiDisplayMode, chekiCellW, CHEKI_GRID_GAP, chekiTidyMode, chekiFillGaps).flat(), new Map(artist ? [[artist.id, artist]] : []), eventMap),
     [artist, chekiList, eventMap, chekiDisplayMode, chekiCellW, chekiTidyMode, chekiFillGaps],
@@ -912,260 +949,156 @@ export function ArtistDetailScreen({
         </View>
       ) : null}
 
-      <View
-        pointerEvents={activeTab === 'cheki' ? 'auto' : 'none'}
-        accessibilityElementsHidden={activeTab !== 'cheki'}
-        importantForAccessibility={activeTab === 'cheki' ? 'auto' : 'no-hide-descendants'}
-        style={usesNativeHeader
-          ? { display: activeTab === 'cheki' ? 'contents' : 'none' }
-          : [StyleSheet.absoluteFill, { opacity: activeTab === 'cheki' ? 1 : 0 }]}
-      >
-        <Animated.FlatList
-          data={artistChekiItems}
-          keyExtractor={(item) => item.key}
-          renderItem={renderChekiListItem}
-          onScroll={chekiScrollHandler}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior={usesNativeHeader && !hasBackground ? 'automatic' : 'never'}
-          style={{ flex: 1, backgroundColor: pageBackgroundColor }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-          ListHeaderComponent={hasBackground ? (
-            <View>
-              <View style={{ backgroundColor: pageBackgroundColor }}>
-                <ImageBackground
-                  source={{ uri: artist.background_uri! }}
-                  resizeMode="cover"
-                  style={{ width: '100%', height: heroDisplayHeight }}
-                >
-                  <LinearGradient
-                    colors={backdropPalette.heroOverlayTopColors}
-                    locations={[0, 0.28, 1]}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <LinearGradient
-                    colors={backdropPalette.heroOverlayBottomColors}
-                    locations={[0, 0.7, 1]}
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: Math.round(heroHeight * 0.48) + BACKDROP_TRANSITION_HEIGHT,
-                    }}
-                  />
-                  <View
-                    testID="artist-hero-content"
-                    style={{
-                      flex: 1,
-                      justifyContent: 'flex-end',
-                      paddingTop: compactHeaderHeight + 22,
-                      paddingHorizontal: 20,
-                      paddingBottom: 8,
-                      alignItems: 'flex-start',
-                      transform: [{ translateY: -ARTIST_HERO_CONTENT_OFFSET }],
-                    }}
-                  >
-                    <View style={{ width: '100%', minWidth: 0, alignItems: 'flex-start' }}>
-                      <Text
-                        numberOfLines={2}
-                        style={{
-                          fontSize: heroTitleIsLong ? 30 : 34,
-                          lineHeight: heroTitleIsLong ? 34 : 38,
-                          fontWeight: '800',
-                          color: backdropText,
-                          letterSpacing: heroTitleIsLong ? -0.5 : -0.7,
-                          textShadowColor: heroNameShadowColor,
-                          textShadowOffset: { width: 0, height: 1 },
-                          textShadowRadius: 8,
-                          textAlign: 'left',
-                        }}
-                      >
-                        {artist.name}
-                      </Text>
-                    </View>
-                    <View
-                      style={{
-                        marginTop: 10,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        columnGap: 16,
-                        minWidth: 0,
-                        maxWidth: '100%',
-                      }}
-                    >
-                      <HeroMetaAction
-                        icon={isOshi ? 'sparkles' : 'favorite'}
-                        label={isOshi ? '单推' : artist.is_favorite ? '已收藏' : '收藏'}
-                        iconColor={isOshi ? '#c4b5fd' : artist.is_favorite ? '#fb7185' : heroActionIcon}
-                        textColor={heroActionText}
-                        onPress={handleToggleFavorite}
-                      />
-                      {parentArtist ? (
-                        <HeroMetaAction
-                          icon="artists"
-                          label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
-                          isFlexible
-                          iconColor={heroActionIcon}
-                          textColor={heroActionText}
-                          onPress={() => router.push(`/artists/${parentArtist.id}`)}
-                        />
-                      ) : null}
-                      {renderMetaToggle(true)}
-                    </View>
-                  </View>
-                </ImageBackground>
-                <View
-                  testID="artist-details-region"
-                  style={{ marginTop: -ARTIST_HERO_CONTENT_OFFSET, paddingTop: 8 }}
-                >
-                  <View testID="artist-section-tabs" style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-                    <ArtistSectionTabs
-                      key={`cheki-hero-${tabRemountKey.cheki}`}
-                      selectedTab="cheki"
-                      eventCount={events.length}
-                      chekiCount={totalChekiCount}
-                      onSelect={handleSelectTab}
-                      usesLiquidGlass={usesLiquidGlass}
-                      overlayIsDark={pDark}
-                      fallbackBackground={cardAltBg}
-                      fallbackBorderWidth={lowerCardBorderWidth}
-                      fallbackBorderColor={backdropDivider}
-                      activeBg={tabActiveBg}
-                      activeTextColor={tabActiveText}
-                      inactiveTextColor={tabInactiveText}
-                    />
-                  </View>
-                </View>
-              </View>
-              <View style={{ backgroundColor: 'transparent' }}>
-                <View
+      <Animated.FlatList
+        ref={listRef}
+        data={[{ type: 'tabs', key: 'tabs' }, { type: 'summary', key: 'summary' }, ...(activeTab === 'cheki' ? artistChekiItems : artistEventItems)] as ArtistListItem[]}
+        stickyHeaderIndices={[1]}
+        keyExtractor={(item) => item.key}
+        renderItem={({ item }: { item: ArtistListItem }) => {
+          if (item.type === 'tabs') return (
+            <Animated.View testID="artist-section-tabs" style={[
+              { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, backgroundColor: pageBackgroundColor },
+              stickyTabsStyle,
+            ]}>
+              <Animated.View
+                testID="artist-sticky-top-background"
+                pointerEvents="none"
+                style={[
+                  { position: 'absolute', top: -stickyTop, left: 0, right: 0, height: stickyTop, backgroundColor: pageBackgroundColor },
+                  stickyTopBackgroundStyle,
+                ]}
+              />
+              <ArtistSectionTabs selectedTab={activeTab} eventCount={events.length} chekiCount={totalChekiCount}
+                onSelect={handleSelectTab} usesLiquidGlass={hasBackground && usesLiquidGlass}
+                overlayIsDark={hasBackground ? pDark : isDark}
+                fallbackBackground={hasBackground ? cardAltBg : colors.cardAlt}
+                fallbackBorderWidth={lowerCardBorderWidth}
+                fallbackBorderColor={hasBackground ? backdropDivider : colors.divider}
+                activeBg={hasBackground ? tabActiveBg : undefined}
+                activeTextColor={hasBackground ? tabActiveText : undefined}
+                inactiveTextColor={hasBackground ? tabInactiveText : undefined} />
+            </Animated.View>
+          );
+          if (item.type === 'summary') return activeTab === 'cheki'
+            ? renderChekiSummary(hasBackground ? actionPillText : colors.accent)
+            : null;
+          if (item.type === 'month') return (
+            <View style={{ paddingHorizontal: 16 }}>
+              <EventSectionHeader title={item.title} count={item.count} colors={colors}
+                titleColor={hasBackground ? backdropText : undefined}
+                pillBackgroundColor={hasBackground ? actionPillBackground : undefined}
+                pillTextColor={hasBackground ? backdropText : undefined} />
+            </View>
+          );
+          if (item.type === 'event') return (
+            <View style={{ paddingHorizontal: 16 }}>
+              <EventCard event={item.event} oshiBadge={getEventCardOshiBadge(item.event.status, null)}
+                variant="compact" style={eventCardSurfaceStyle}
+                tone={hasBackground ? (pDark ? 'showcase' : 'showcase-light') : 'default'} />
+            </View>
+          );
+          return renderChekiListItem({ item });
+        }}
+        onScroll={scrollHandler}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior={usesNativeHeader && !hasBackground ? 'automatic' : 'never'}
+        style={{ flex: 1, backgroundColor: pageBackgroundColor }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32, minHeight: viewportHeight + switchOffset }}
+        ListHeaderComponent={<View onLayout={(event) => { headerHeight.value = event.nativeEvent.layout.height; }}>
+        {hasBackground ? (
+          <View>
+            <View style={{ backgroundColor: pageBackgroundColor, marginBottom: -ARTIST_HERO_CONTENT_OFFSET }}>
+              <ImageBackground
+                source={{ uri: artist.background_uri! }}
+                resizeMode="cover"
+                style={{ width: '100%', height: heroDisplayHeight }}
+              >
+                <LinearGradient
+                  colors={backdropPalette.heroOverlayTopColors}
+                  locations={[0, 0.28, 1]}
+                  style={StyleSheet.absoluteFill}
+                />
+                <LinearGradient
+                  colors={backdropPalette.heroOverlayBottomColors}
+                  locations={[0, 0.7, 1]}
                   style={{
-                    backgroundColor: 'transparent',
-                    paddingTop: 0,
-                    paddingBottom: 10,
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: Math.round(heroHeight * 0.48) + BACKDROP_TRANSITION_HEIGHT,
+                  }}
+                />
+                <View
+                  testID="artist-hero-content"
+                  style={{
+                    flex: 1,
+                    justifyContent: 'flex-end',
+                    paddingTop: compactHeaderHeight + 22,
+                    paddingHorizontal: 20,
+                    paddingBottom: 8,
+                    alignItems: 'flex-start',
+                    transform: [{ translateY: -ARTIST_HERO_CONTENT_OFFSET }],
                   }}
                 >
-                  {members.length > 0 ? (
-                    <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                        <Text style={{ flex: 1, fontSize: 13, color: sectionLabelColor }}>
-                          所属成员
-                        </Text>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: sectionCountColor }}>
-                          {members.length} 人
-                        </Text>
-                      </View>
-                      <View
-                        style={{
-                          backgroundColor: cardBg,
-                          borderRadius: 16,
-                          borderWidth: lowerCardBorderWidth,
-                          borderColor: colors.divider,
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {members.map((member, index) => {
-                          const memberAvatarSrc = resolveAvatarSource(member.avatar_uri);
-                          const memberIsOshi = member.id === oshiArtistId;
-                          const isLast = index === members.length - 1;
-                          return (
-                            <TouchableOpacity
-                              key={member.id}
-                              activeOpacity={0.72}
-                              onPress={() => router.push(`/artists/${member.id}`)}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingHorizontal: 14,
-                                paddingVertical: 12,
-                                borderBottomWidth: isLast ? 0 : 1,
-                                borderBottomColor: backdropDivider,
-                              }}
-                            >
-                              <View style={{ marginRight: 12 }}>
-                                <OshiAvatar source={memberAvatarSrc} size={36} isOshi={memberIsOshi} name={getArtistPrimaryName(member)} />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: backdropText }}>
-                                    {member.name}
-                                  </Text>
-                                  {memberIsOshi ? <OshiBadge /> : null}
-                                </View>
-                                {member.short_name?.trim() && member.short_name.trim() !== member.name ? (
-                                  <Text style={{ fontSize: 12, color: backdropTextSecondary }}>{member.short_name}</Text>
-                                ) : null}
-                              </View>
-                              <AppIcon name="disclosure" variant="forward" size={14} color={backdropChevron} />
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {renderChekiSummary(actionPillText)}
-                </View>
-              </View>
-            </View>
-          ) : (
-            <>
-              <View
-                style={{
-                  paddingTop: compactHeaderHeight + 22,
-                  paddingHorizontal: 20,
-                  paddingBottom: 24,
-                  alignItems: 'center',
-                }}
-              >
-                <View style={{ marginBottom: 16 }}>
-                  <OshiAvatar source={avatarSrc} size={86} isOshi={isOshi} name={compactTitle} />
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
-                  <Text
-                    numberOfLines={2}
+                  <View style={{ width: '100%', minWidth: 0, alignItems: 'flex-start' }}>
+                    <Text
+                      numberOfLines={2}
+                      style={{
+                        fontSize: heroTitleIsLong ? 30 : 34,
+                        lineHeight: heroTitleIsLong ? 34 : 38,
+                        fontWeight: '800',
+                        color: backdropText,
+                        letterSpacing: heroTitleIsLong ? -0.5 : -0.7,
+                        textShadowColor: heroNameShadowColor,
+                        textShadowOffset: { width: 0, height: 1 },
+                        textShadowRadius: 8,
+                        textAlign: 'left',
+                      }}
+                    >
+                      {artist.name}
+                    </Text>
+                  </View>
+                  <View
                     style={{
-                      flexShrink: 1,
-                      fontSize: 28,
-                      lineHeight: 32,
-                      fontWeight: '900',
-                      color: colors.heading,
-                      letterSpacing: -0.6,
-                      textAlign: 'center',
+                      marginTop: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      columnGap: 16,
+                      minWidth: 0,
+                      maxWidth: '100%',
                     }}
                   >
-                    {artist.name}
-                  </Text>
-                  {isOshi ? <OshiBadge /> : null}
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16, minWidth: 0, maxWidth: '100%' }}>
-                  <MetaPill
-                    icon={isOshi ? 'sparkles' : 'favorite'}
-                    label={isOshi ? '单推' : '收藏'}
-                    tone={isOshi ? 'oshi' : artist.is_favorite ? 'favorite' : 'neutral'}
-                    overlayMode={false}
-                    onPress={handleToggleFavorite}
-                  />
-                  {parentArtist ? (
-                    <MetaPill
-                      icon="artists"
-                      label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
-                      tone="group"
-                      isFlexible
-                      overlayMode={false}
-                      onPress={() => router.push(`/artists/${parentArtist.id}`)}
+                    <HeroMetaAction
+                      icon={isOshi ? 'sparkles' : 'favorite'}
+                      label={isOshi ? '单推' : artist.is_favorite ? '已收藏' : '收藏'}
+                      iconColor={isOshi ? '#c4b5fd' : artist.is_favorite ? '#fb7185' : heroActionIcon}
+                      textColor={heroActionText}
+                      onPress={handleToggleFavorite}
                     />
-                  ) : null}
-                  {renderMetaToggle(false)}
+                    {parentArtist ? (
+                      <HeroMetaAction
+                        icon="artists"
+                        label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
+                        isFlexible
+                        iconColor={heroActionIcon}
+                        textColor={heroActionText}
+                        onPress={() => router.push(`/artists/${parentArtist.id}`)}
+                      />
+                    ) : null}
+                    {renderMetaToggle(true)}
+                  </View>
                 </View>
-              </View>
-
+              </ImageBackground>
+            </View>
+            <View style={{ backgroundColor: 'transparent' }}>
               <View
                 style={{
                   backgroundColor: 'transparent',
-                  paddingTop: 16,
+                  paddingTop: 0,
                   paddingBottom: 10,
                 }}
               >
@@ -1181,7 +1114,7 @@ export function ArtistDetailScreen({
                     </View>
                     <View
                       style={{
-                        backgroundColor: colors.card,
+                        backgroundColor: cardBg,
                         borderRadius: 16,
                         borderWidth: lowerCardBorderWidth,
                         borderColor: colors.divider,
@@ -1203,7 +1136,7 @@ export function ArtistDetailScreen({
                               paddingHorizontal: 14,
                               paddingVertical: 12,
                               borderBottomWidth: isLast ? 0 : 1,
-                              borderBottomColor: colors.divider,
+                              borderBottomColor: backdropDivider,
                             }}
                           >
                             <View style={{ marginRight: 12 }}>
@@ -1211,16 +1144,16 @@ export function ArtistDetailScreen({
                             </View>
                             <View style={{ flex: 1 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: colors.text }}>
+                                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: backdropText }}>
                                   {member.name}
                                 </Text>
                                 {memberIsOshi ? <OshiBadge /> : null}
                               </View>
                               {member.short_name?.trim() && member.short_name.trim() !== member.name ? (
-                                <Text style={{ fontSize: 12, color: colors.textSecondary }}>{member.short_name}</Text>
+                                <Text style={{ fontSize: 12, color: backdropTextSecondary }}>{member.short_name}</Text>
                               ) : null}
                             </View>
-                            <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} />
+                            <AppIcon name="disclosure" variant="forward" size={14} color={backdropChevron} />
                           </TouchableOpacity>
                         );
                       })}
@@ -1228,414 +1161,142 @@ export function ArtistDetailScreen({
                   </View>
                 ) : null}
 
-                <View style={{ paddingHorizontal: 16 }}>
-                  <ArtistSectionTabs
-                    key={`cheki-lower-${tabRemountKey.cheki}`}
-                    selectedTab="cheki"
-                    eventCount={events.length}
-                    chekiCount={totalChekiCount}
-                    onSelect={handleSelectTab}
-                    usesLiquidGlass={false}
-                    overlayIsDark={isDark}
-                    fallbackBackground={colors.cardAlt}
-                    fallbackBorderWidth={lowerCardBorderWidth}
-                    fallbackBorderColor={colors.divider}
-                  />
-                </View>
 
-                {renderChekiSummary(colors.accent)}
-              </View>
-            </>
-          )}
-          ListEmptyComponent={renderChekiEmptyState}
-          initialNumToRender={6}
-          maxToRenderPerBatch={4}
-          windowSize={5}
-          removeClippedSubviews
-        />
-      </View>
-      <View
-        pointerEvents={activeTab === 'events' ? 'auto' : 'none'}
-        accessibilityElementsHidden={activeTab !== 'events'}
-        importantForAccessibility={activeTab === 'events' ? 'auto' : 'no-hide-descendants'}
-        style={usesNativeHeader
-          ? { display: activeTab === 'events' ? 'contents' : 'none' }
-          : [StyleSheet.absoluteFill, { opacity: activeTab === 'events' ? 1 : 0 }]}
-      >
-        <Animated.ScrollView
-          onScroll={eventsScrollHandler}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior={usesNativeHeader && !hasBackground ? 'automatic' : 'never'}
-          style={{ flex: 1, backgroundColor: pageBackgroundColor }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-        >
-          {hasBackground ? (
-            <View>
-              <View style={{ backgroundColor: pageBackgroundColor }}>
-                <ImageBackground
-                  source={{ uri: artist.background_uri! }}
-                  resizeMode="cover"
-                  style={{ width: '100%', height: heroDisplayHeight }}
-                >
-                  <LinearGradient
-                    colors={backdropPalette.heroOverlayTopColors}
-                    locations={[0, 0.28, 1]}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <LinearGradient
-                    colors={backdropPalette.heroOverlayBottomColors}
-                    locations={[0, 0.7, 1]}
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: Math.round(heroHeight * 0.48) + BACKDROP_TRANSITION_HEIGHT,
-                    }}
-                  />
-                  <View
-                    testID="artist-hero-content"
-                    style={{
-                      flex: 1,
-                      justifyContent: 'flex-end',
-                      paddingTop: compactHeaderHeight + 22,
-                      paddingHorizontal: 20,
-                      paddingBottom: 8,
-                      alignItems: 'flex-start',
-                      transform: [{ translateY: -ARTIST_HERO_CONTENT_OFFSET }],
-                    }}
-                  >
-                    <View style={{ width: '100%', minWidth: 0, alignItems: 'flex-start' }}>
-                      <Text
-                        numberOfLines={2}
-                        style={{
-                          fontSize: heroTitleIsLong ? 30 : 34,
-                          lineHeight: heroTitleIsLong ? 34 : 38,
-                          fontWeight: '800',
-                          color: backdropText,
-                          letterSpacing: heroTitleIsLong ? -0.5 : -0.7,
-                          textShadowColor: heroNameShadowColor,
-                          textShadowOffset: { width: 0, height: 1 },
-                          textShadowRadius: 8,
-                          textAlign: 'left',
-                        }}
-                      >
-                        {artist.name}
-                      </Text>
-                    </View>
-                    <View
-                      style={{
-                        marginTop: 10,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        columnGap: 16,
-                        minWidth: 0,
-                        maxWidth: '100%',
-                      }}
-                    >
-                      <HeroMetaAction
-                        icon={isOshi ? 'sparkles' : 'favorite'}
-                        label={isOshi ? '单推' : artist.is_favorite ? '已收藏' : '收藏'}
-                        iconColor={isOshi ? '#c4b5fd' : artist.is_favorite ? '#fb7185' : heroActionIcon}
-                        textColor={heroActionText}
-                        onPress={handleToggleFavorite}
-                      />
-                      {parentArtist ? (
-                        <HeroMetaAction
-                          icon="artists"
-                          label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
-                          isFlexible
-                          iconColor={heroActionIcon}
-                          textColor={heroActionText}
-                          onPress={() => router.push(`/artists/${parentArtist.id}`)}
-                        />
-                      ) : null}
-                      {renderMetaToggle(true)}
-                    </View>
-                  </View>
-                </ImageBackground>
-                <View
-                  testID="artist-details-region"
-                  style={{ marginTop: -ARTIST_HERO_CONTENT_OFFSET, paddingTop: 8 }}
-                >
-                  <View testID="artist-section-tabs" style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-                    <ArtistSectionTabs
-                      key={`events-hero-${tabRemountKey.events}`}
-                      selectedTab="events"
-                      eventCount={events.length}
-                      chekiCount={totalChekiCount}
-                      onSelect={handleSelectTab}
-                      usesLiquidGlass={usesLiquidGlass}
-                      overlayIsDark={pDark}
-                      fallbackBackground={cardAltBg}
-                      fallbackBorderWidth={lowerCardBorderWidth}
-                      fallbackBorderColor={backdropDivider}
-                      activeBg={tabActiveBg}
-                      activeTextColor={tabActiveText}
-                      inactiveTextColor={tabInactiveText}
-                    />
-                  </View>
-                </View>
-              </View>
-              <View style={{ backgroundColor: 'transparent' }}>
-                <View
-                  style={{
-                    backgroundColor: 'transparent',
-                    paddingTop: 0,
-                    paddingBottom: 10,
-                  }}
-                >
-                  {members.length > 0 ? (
-                    <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                        <Text style={{ flex: 1, fontSize: 13, color: sectionLabelColor }}>
-                          所属成员
-                        </Text>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: sectionCountColor }}>
-                          {members.length} 人
-                        </Text>
-                      </View>
-                      <View
-                        style={{
-                          backgroundColor: cardBg,
-                          borderRadius: 16,
-                          borderWidth: lowerCardBorderWidth,
-                          borderColor: colors.divider,
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {members.map((member, index) => {
-                          const memberAvatarSrc = resolveAvatarSource(member.avatar_uri);
-                          const memberIsOshi = member.id === oshiArtistId;
-                          const isLast = index === members.length - 1;
-                          return (
-                            <TouchableOpacity
-                              key={member.id}
-                              activeOpacity={0.72}
-                              onPress={() => router.push(`/artists/${member.id}`)}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingHorizontal: 14,
-                                paddingVertical: 12,
-                                borderBottomWidth: isLast ? 0 : 1,
-                                borderBottomColor: backdropDivider,
-                              }}
-                            >
-                              <View style={{ marginRight: 12 }}>
-                                <OshiAvatar source={memberAvatarSrc} size={36} isOshi={memberIsOshi} name={getArtistPrimaryName(member)} />
-                              </View>
-                              <View style={{ flex: 1 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: backdropText }}>
-                                    {member.name}
-                                  </Text>
-                                  {memberIsOshi ? <OshiBadge /> : null}
-                                </View>
-                                {member.short_name?.trim() && member.short_name.trim() !== member.name ? (
-                                  <Text style={{ fontSize: 12, color: backdropTextSecondary }}>{member.short_name}</Text>
-                                ) : null}
-                              </View>
-                              <AppIcon name="disclosure" variant="forward" size={14} color={backdropChevron} />
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ) : null}
-
-                  <View style={{ paddingHorizontal: 16 }}>
-                    {events.length === 0 ? (
-                      <EmptyState icon="music" message="还没有记录的活动" borderless bgColor={cardBg} textColor={backdropEmptyTextColor} />
-                    ) : (
-                      eventSections.map((section) => (
-                        <View key={section.key}>
-                          <EventSectionHeader
-                            title={section.title}
-                            count={section.data.length}
-                            colors={colors}
-                            titleColor={backdropText}
-                            pillBackgroundColor={actionPillBackground}
-                            pillTextColor={backdropText}
-                          />
-                          {section.data.map((event) => (
-                            <EventCard
-                              key={event.id}
-                              event={event}
-                              oshiBadge={getEventCardOshiBadge(event.status, null)}
-                              variant="compact"
-                              style={eventCardSurfaceStyle}
-                              tone={pDark ? 'showcase' : 'showcase-light'}
-                            />
-                          ))}
-                        </View>
-                      ))
-                    )}
-                  </View>
-                </View>
               </View>
             </View>
-          ) : (
-            <>
-              <View
-                style={{
-                  paddingTop: compactHeaderHeight + 22,
-                  paddingHorizontal: 20,
-                  paddingBottom: 24,
-                  alignItems: 'center',
-                }}
-              >
-                <View style={{ marginBottom: 16 }}>
-                  <OshiAvatar source={avatarSrc} size={86} isOshi={isOshi} name={compactTitle} />
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
-                  <Text
-                    numberOfLines={2}
+          </View>
+        ) : (
+          <>
+            <View
+              style={{
+                paddingTop: compactHeaderHeight + 22,
+                paddingHorizontal: 20,
+                paddingBottom: 24,
+                alignItems: 'center',
+              }}
+            >
+              <View style={{ marginBottom: 16 }}>
+                <OshiAvatar source={avatarSrc} size={86} isOshi={isOshi} name={compactTitle} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    flexShrink: 1,
+                    fontSize: 28,
+                    lineHeight: 32,
+                    fontWeight: '900',
+                    color: colors.heading,
+                    letterSpacing: -0.6,
+                    textAlign: 'center',
+                  }}
+                >
+                  {artist.name}
+                </Text>
+                {isOshi ? <OshiBadge /> : null}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16, minWidth: 0, maxWidth: '100%' }}>
+                <MetaPill
+                  icon={isOshi ? 'sparkles' : 'favorite'}
+                  label={isOshi ? '单推' : '收藏'}
+                  tone={isOshi ? 'oshi' : artist.is_favorite ? 'favorite' : 'neutral'}
+                  overlayMode={false}
+                  onPress={handleToggleFavorite}
+                />
+                {parentArtist ? (
+                  <MetaPill
+                    icon="artists"
+                    label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
+                    tone="group"
+                    isFlexible
+                    overlayMode={false}
+                    onPress={() => router.push(`/artists/${parentArtist.id}`)}
+                  />
+                ) : null}
+                {renderMetaToggle(false)}
+              </View>
+            </View>
+
+            <View
+              style={{
+                backgroundColor: 'transparent',
+                paddingTop: 16,
+                paddingBottom: 10,
+              }}
+            >
+              {members.length > 0 ? (
+                <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                    <Text style={{ flex: 1, fontSize: 13, color: sectionLabelColor }}>
+                      所属成员
+                    </Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: sectionCountColor }}>
+                      {members.length} 人
+                    </Text>
+                  </View>
+                  <View
                     style={{
-                      flexShrink: 1,
-                      fontSize: 28,
-                      lineHeight: 32,
-                      fontWeight: '900',
-                      color: colors.heading,
-                      letterSpacing: -0.6,
-                      textAlign: 'center',
+                      backgroundColor: colors.card,
+                      borderRadius: 16,
+                      borderWidth: lowerCardBorderWidth,
+                      borderColor: colors.divider,
+                      overflow: 'hidden',
                     }}
                   >
-                    {artist.name}
-                  </Text>
-                  {isOshi ? <OshiBadge /> : null}
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16, minWidth: 0, maxWidth: '100%' }}>
-                  <MetaPill
-                    icon={isOshi ? 'sparkles' : 'favorite'}
-                    label={isOshi ? '单推' : '收藏'}
-                    tone={isOshi ? 'oshi' : artist.is_favorite ? 'favorite' : 'neutral'}
-                    overlayMode={false}
-                    onPress={handleToggleFavorite}
-                  />
-                  {parentArtist ? (
-                    <MetaPill
-                      icon="artists"
-                      label={currentGroupCount > 1 ? `${parentArtist.name} 等 ${currentGroupCount} 个` : parentArtist.name}
-                      tone="group"
-                      isFlexible
-                      overlayMode={false}
-                      onPress={() => router.push(`/artists/${parentArtist.id}`)}
-                    />
-                  ) : null}
-                  {renderMetaToggle(false)}
-                </View>
-              </View>
-
-              <View
-                style={{
-                  backgroundColor: 'transparent',
-                  paddingTop: 16,
-                  paddingBottom: 10,
-                }}
-              >
-                {members.length > 0 ? (
-                  <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                      <Text style={{ flex: 1, fontSize: 13, color: sectionLabelColor }}>
-                        所属成员
-                      </Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: sectionCountColor }}>
-                        {members.length} 人
-                      </Text>
-                    </View>
-                    <View
-                      style={{
-                        backgroundColor: colors.card,
-                        borderRadius: 16,
-                        borderWidth: lowerCardBorderWidth,
-                        borderColor: colors.divider,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {members.map((member, index) => {
-                        const memberAvatarSrc = resolveAvatarSource(member.avatar_uri);
-                        const memberIsOshi = member.id === oshiArtistId;
-                        const isLast = index === members.length - 1;
-                        return (
-                          <TouchableOpacity
-                            key={member.id}
-                            activeOpacity={0.72}
-                            onPress={() => router.push(`/artists/${member.id}`)}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              paddingHorizontal: 14,
-                              paddingVertical: 12,
-                              borderBottomWidth: isLast ? 0 : 1,
-                              borderBottomColor: colors.divider,
-                            }}
-                          >
-                            <View style={{ marginRight: 12 }}>
-                              <OshiAvatar source={memberAvatarSrc} size={36} isOshi={memberIsOshi} name={getArtistPrimaryName(member)} />
+                    {members.map((member, index) => {
+                      const memberAvatarSrc = resolveAvatarSource(member.avatar_uri);
+                      const memberIsOshi = member.id === oshiArtistId;
+                      const isLast = index === members.length - 1;
+                      return (
+                        <TouchableOpacity
+                          key={member.id}
+                          activeOpacity={0.72}
+                          onPress={() => router.push(`/artists/${member.id}`)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 14,
+                            paddingVertical: 12,
+                            borderBottomWidth: isLast ? 0 : 1,
+                            borderBottomColor: colors.divider,
+                          }}
+                        >
+                          <View style={{ marginRight: 12 }}>
+                            <OshiAvatar source={memberAvatarSrc} size={36} isOshi={memberIsOshi} name={getArtistPrimaryName(member)} />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: colors.text }}>
+                                {member.name}
+                              </Text>
+                              {memberIsOshi ? <OshiBadge /> : null}
                             </View>
-                            <View style={{ flex: 1 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: colors.text }}>
-                                  {member.name}
-                                </Text>
-                                {memberIsOshi ? <OshiBadge /> : null}
-                              </View>
-                              {member.short_name?.trim() && member.short_name.trim() !== member.name ? (
-                                <Text style={{ fontSize: 12, color: colors.textSecondary }}>{member.short_name}</Text>
-                              ) : null}
-                            </View>
-                            <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} />
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                            {member.short_name?.trim() && member.short_name.trim() !== member.name ? (
+                              <Text style={{ fontSize: 12, color: colors.textSecondary }}>{member.short_name}</Text>
+                            ) : null}
+                          </View>
+                          <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} />
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
-                ) : null}
-
-                <View style={{ paddingHorizontal: 16 }}>
-                  <ArtistSectionTabs
-                    key={`events-lower-${tabRemountKey.events}`}
-                    selectedTab="events"
-                    eventCount={events.length}
-                    chekiCount={totalChekiCount}
-                    onSelect={handleSelectTab}
-                    usesLiquidGlass={false}
-                    overlayIsDark={isDark}
-                    fallbackBackground={colors.cardAlt}
-                    fallbackBorderWidth={lowerCardBorderWidth}
-                    fallbackBorderColor={colors.divider}
-                  />
                 </View>
-
-                <View style={{ paddingHorizontal: 16, paddingTop: 18 }}>
-                  {events.length === 0 ? (
-                    <EmptyState icon="music" message="还没有记录的活动" borderless={hasBackground} />
-                  ) : (
-                    eventSections.map((section) => (
-                      <View key={section.key}>
-                        <EventSectionHeader title={section.title} count={section.data.length} colors={colors} />
-                        {section.data.map((event) => (
-                          <EventCard
-                            key={event.id}
-                            event={event}
-                            oshiBadge={getEventCardOshiBadge(event.status, null)}
-                            variant="compact"
-                            style={eventCardSurfaceStyle}
-                            tone="default"
-                          />
-                        ))}
-                      </View>
-                    ))
-                  )}
-                </View>
-              </View>
-            </>
-          )}
-        </Animated.ScrollView>
-      </View>
+              ) : null}
+            </View>
+          </>
+        )}</View>}
+        ListFooterComponent={activeTab === 'cheki' ? (artistChekiItems.length === 0 ? renderChekiEmptyState() : null) : (events.length === 0 ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            <EmptyState icon="music" message="还没有记录的活动" borderless={hasBackground}
+              bgColor={hasBackground ? cardBg : undefined}
+              textColor={hasBackground ? backdropEmptyTextColor : undefined} />
+          </View>
+        ) : null)}
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={false}
+      />
 
       {usesNativeHeader ? (
         <Stack.Toolbar placement="right">

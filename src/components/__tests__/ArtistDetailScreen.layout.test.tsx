@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { ImageBackground, Text, View } from 'react-native';
+import { FlatList, ImageBackground, Text, View } from 'react-native';
 
 import ArtistDetailScreen from '../../../app/artists/[id]/index';
 
@@ -18,9 +18,9 @@ jest.mock('react-native-reanimated', () => {
     interpolate: () => 0,
     runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
     useAnimatedReaction: () => undefined,
-    useAnimatedScrollHandler: () => jest.fn(),
+    useAnimatedScrollHandler: (callback: unknown) => callback,
     useAnimatedStyle: (factory: () => object) => factory(),
-    useSharedValue: (value: unknown) => ({ value }),
+    useSharedValue: (value: unknown) => require('react').useRef({ value }).current,
   };
 });
 
@@ -50,6 +50,8 @@ const mockDb = {
     findByArtistId: jest.fn(),
   },
 };
+
+jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 88 }));
 
 jest.mock('expo-router', () => {
   const ReactModule = require('react');
@@ -292,12 +294,10 @@ describe('ArtistDetailScreen background layout', () => {
     const detailsRegions = renderer.root.findAllByType(View).filter(
       (node) => node.props.testID === 'artist-details-region',
     );
-    expect(heroContents).toHaveLength(2);
-    expect(detailsRegions).toHaveLength(2);
+    expect(heroContents).toHaveLength(1);
+    expect(detailsRegions).toHaveLength(0);
     expect(heroContents.every((node) => node.props.style.paddingBottom === 8)).toBe(true);
     expect(heroContents.every((node) => node.props.style.transform?.[0]?.translateY === -96)).toBe(true);
-    expect(detailsRegions.every((node) => node.props.style.paddingTop === 8)).toBe(true);
-    expect(detailsRegions.every((node) => node.props.style.marginTop === -96)).toBe(true);
     expect(renderer.root.findAllByType(ImageBackground).every(
       (node) => node.props.style.transform == null,
     )).toBe(true);
@@ -305,7 +305,7 @@ describe('ArtistDetailScreen background layout', () => {
     const tabSwitchers = renderer.root.findAllByType(View).filter(
       (node) => node.props.testID === 'artist-section-tabs',
     );
-    expect(tabSwitchers).toHaveLength(2);
+    expect(tabSwitchers).toHaveLength(1);
     expect(tabSwitchers.every((node) => node.props.style?.position !== 'absolute')).toBe(true);
 
     const nativeSegmentedControls = renderer.root.findAll(
@@ -313,9 +313,14 @@ describe('ArtistDetailScreen background layout', () => {
         && Array.isArray(node.props.values)
         && typeof node.props.selectedIndex === 'number',
     );
-    expect(nativeSegmentedControls).toHaveLength(2);
-    // 每个列表的控件固定显示自己列表的选中项：events 列表显示「活动」，cheki 列表显示「拍立得」。
-    expect(nativeSegmentedControls.map((node) => node.props.selectedIndex).sort()).toEqual([0, 1]);
+    expect(nativeSegmentedControls).toHaveLength(1);
+    // 切换前后共用同一个头部、滚动容器和原生控件。
+    expect(nativeSegmentedControls.map((node) => node.props.selectedIndex)).toEqual([0]);
+    const listBeforeSwitch = renderer.root.findByType(FlatList);
+    expect(listBeforeSwitch.props.stickyHeaderIndices).toEqual([1]);
+    expect(listBeforeSwitch.props.data[0]).toEqual({ type: 'tabs', key: 'tabs' });
+    expect(listBeforeSwitch.props.removeClippedSubviews).toBe(false);
+    const heroBeforeSwitch = renderer.root.findByType(ImageBackground);
     expect(nativeSegmentedControls.every(
       (node) => node.props.values.join('|') === '活动 · 0|拍立得 · 0',
     )).toBe(true);
@@ -336,8 +341,135 @@ describe('ArtistDetailScreen background layout', () => {
         && Array.isArray(node.props.values)
         && typeof node.props.selectedIndex === 'number',
     );
-    // 切换后选中项仍按列表固定，不随 activeTab 变化，避免原生组件播放选中动画导致闪烁。
-    expect(switchedSegmentedControls.map((node) => node.props.selectedIndex).sort()).toEqual([0, 1]);
+    expect(switchedSegmentedControls).toHaveLength(1);
+    expect(switchedSegmentedControls[0]).toBe(eventsSegmentedControl);
+    expect(switchedSegmentedControls[0].props.selectedIndex).toBe(1);
+    expect(renderer.root.findByType(FlatList)).toBe(listBeforeSwitch);
+    expect(renderer.root.findByType(ImageBackground)).toBe(heroBeforeSwitch);
+
+    await act(async () => {
+      switchedSegmentedControls[0].props.onChange({
+        nativeEvent: { selectedSegmentIndex: 0, value: '活动 · 0' },
+      });
+    });
+    expect(eventsSegmentedControl!.props.selectedIndex).toBe(0);
+    expect(renderer.root.findByType(ImageBackground)).toBe(heroBeforeSwitch);
+  });
+
+  test.each([false, true])('pins below the navigation bar without replacing the control (embedded: %s)', async (embedded) => {
+    await act(async () => {
+      renderer = create(<ArtistDetailScreen embedded={embedded} />);
+    });
+    const list = renderer.root.findByType(FlatList);
+    const tabs = () => renderer.root.findAllByType(View).find((node) => node.props.testID === 'artist-section-tabs')!;
+    const control = renderer.root.findAll((node) =>
+      node.props.testID === 'artist-section-segmented-control'
+      && typeof node.props.selectedIndex === 'number')[0];
+    const top = embedded ? 96 : 88;
+    for (const [offset, expected] of [[200, 0], [400 - top / 2, top / 2], [500, top], [200, 0]]) {
+      await act(async () => {
+        list.props.ListHeaderComponent.props.onLayout({ nativeEvent: { layout: { height: 400 } } });
+        list.props.onScroll({ contentOffset: { y: offset } });
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: control.props.selectedIndex === 0 ? 1 : 0 } });
+      });
+      expect(tabs().props.style[1].transform).toEqual([{ translateY: expected }]);
+      expect(tabs().props.style[0].backgroundColor).toBeTruthy();
+      const topBackground = renderer.root.findAllByType(View).find((node) => node.props.testID === 'artist-sticky-top-background')!;
+      expect(topBackground.props.pointerEvents).toBe('none');
+      expect(topBackground.props.style[0]).toMatchObject({
+        top: -top, height: top, backgroundColor: tabs().props.style[0].backgroundColor,
+      });
+      expect(topBackground.props.style[1].opacity).toBe(offset >= 400 - top ? 1 : 0);
+      expect(renderer.root.findByType(FlatList)).toBe(list);
+    }
+  });
+
+  test.each([true, false])('preserves the shared scroll position when switching empty lists (background: %s)', async (withBackground) => {
+    if (!withBackground) {
+      const artist = await mockDb.artists.findById();
+      mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: null });
+    }
+    await act(async () => {
+      renderer = create(<ArtistDetailScreen />);
+    });
+    const list = renderer.root.findByType(FlatList);
+    const control = renderer.root.findAll((node) =>
+      node.props.testID === 'artist-section-segmented-control'
+      && typeof node.props.selectedIndex === 'number')[0];
+    await act(async () => {
+      list.props.ListHeaderComponent.props.onLayout({ nativeEvent: { layout: { height: 400 } } });
+      list.props.onLayout({ nativeEvent: { layout: { height: 700 } } });
+      list.props.onScroll({ contentOffset: { y: 160 } });
+      control.props.onChange({ nativeEvent: { selectedSegmentIndex: 1 } });
+    });
+    expect(renderer.root.findByType(FlatList)).toBe(list);
+    expect(list.props.contentContainerStyle.minHeight).toBe(860);
+    expect(control.props.selectedIndex).toBe(1);
+    await act(async () => {
+      list.props.onScroll({ contentOffset: { y: 0 } });
+      control.props.onChange({ nativeEvent: { selectedSegmentIndex: 0 } });
+    });
+    expect(list.props.contentContainerStyle.minHeight).toBe(700);
+    expect(control.props.selectedIndex).toBe(0);
+  });
+
+  test.each([-88, 0, 160])('does not scroll programmatically while the header is visible (offset: %s)', async (offset) => {
+    const artist = await mockDb.artists.findById();
+    mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: null });
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    try {
+      await act(async () => { renderer = create(<ArtistDetailScreen />); });
+      const list = renderer.root.findByType(FlatList);
+      expect(list.props.contentInsetAdjustmentBehavior).toBe('automatic');
+      const control = renderer.root.findAll((node) =>
+        node.props.testID === 'artist-section-segmented-control'
+        && typeof node.props.selectedIndex === 'number')[0];
+      await act(async () => {
+        list.props.ListHeaderComponent.props.onLayout({ nativeEvent: { layout: { height: 400 } } });
+        list.props.onLayout({ nativeEvent: { layout: { height: 700 } } });
+        list.props.onScroll({ contentOffset: { y: offset } });
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: 1 } });
+      });
+      expect(scrollToOffset).not.toHaveBeenCalled();
+      expect(list.props.contentContainerStyle.minHeight).toBe(700 + Math.max(0, offset));
+      await act(async () => {
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: 0 } });
+      });
+      expect(scrollToOffset).not.toHaveBeenCalled();
+      expect(renderer.root.findByType(FlatList)).toBe(list);
+    } finally {
+      scrollToOffset.mockRestore();
+    }
+  });
+
+  test('restores each tab content offset while keeping the shared controls pinned', async () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    try {
+      await act(async () => { renderer = create(<ArtistDetailScreen />); });
+      const list = renderer.root.findByType(FlatList);
+      const control = renderer.root.findAll((node) =>
+        node.props.testID === 'artist-section-segmented-control'
+        && typeof node.props.selectedIndex === 'number')[0];
+      await act(async () => {
+        list.props.ListHeaderComponent.props.onLayout({ nativeEvent: { layout: { height: 400 } } });
+        list.props.onScroll({ contentOffset: { y: 900 } });
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: 1 } });
+      });
+      // First visit starts directly below the pinned controls (400 - 88).
+      expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 312, animated: false });
+      await act(async () => {
+        list.props.onScroll({ contentOffset: { y: 550 } });
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: 0 } });
+      });
+      expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 900, animated: false });
+      await act(async () => {
+        control.props.onChange({ nativeEvent: { selectedSegmentIndex: 1 } });
+      });
+      expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 550, animated: false });
+      expect(renderer.root.findByType(FlatList)).toBe(list);
+    } finally {
+      scrollToOffset.mockRestore();
+    }
   });
 
   test('splits group memberships into current and past member cards', async () => {
