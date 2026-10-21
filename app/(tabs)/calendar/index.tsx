@@ -1,3 +1,4 @@
+import { DEFAULT_CHEKI_SPEC, fitChekiSpec } from '../../../src/domain/chekiSpec';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -73,7 +74,7 @@ type MonthCellSignalCard = {
 };
 
 const CALENDAR_CHEKI_GRID_GAP = 8;
-const CALENDAR_CHEKI_ASPECT_RATIO = 86 / 54;
+const CALENDAR_CHEKI_GRID_DENSITY_RATIO = 86 / 54;
 const CALENDAR_MONTH_CELL_SIGNAL_CARD_LIMIT = 3;
 const CALENDAR_RANKING_PREVIEW_LIMIT = 10;
 const CALENDAR_WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const;
@@ -267,6 +268,7 @@ export default function CalendarScreen() {
   const [artistMap, setArtistMap] = useState<Map<string, Artist>>(new Map());
   const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
   const [detailPaneWidth, setDetailPaneWidth] = useState(0);
+  const [monthGridWidth, setMonthGridWidth] = useState(0);
   const detailPaneScrollRef = useRef<ScrollView>(null);
   const monthLoadRequestRef = useRef(0);
   const selectedDayLoadRequestRef = useRef(0);
@@ -395,7 +397,7 @@ export default function CalendarScreen() {
       availableWidth: chekiPreviewAreaWidth,
       availableHeight: 640,
       gap: CALENDAR_CHEKI_GRID_GAP,
-      aspectRatio: CALENDAR_CHEKI_ASPECT_RATIO,
+      aspectRatio: CALENDAR_CHEKI_GRID_DENSITY_RATIO,
     }),
     [chekiPreviewAreaWidth],
   );
@@ -404,7 +406,7 @@ export default function CalendarScreen() {
     54,
     Math.floor((chekiPreviewAreaWidth - CALENDAR_CHEKI_GRID_GAP * (calendarChekiColumns - 1)) / calendarChekiColumns),
   );
-  const calendarPreviewChekiH = Math.round(calendarPreviewChekiW * CALENDAR_CHEKI_ASPECT_RATIO);
+  const calendarPreviewChekiH = calendarPreviewChekiW;
   const dayArtistSummaries = useMemo<DayArtistSummary[]>(() => {
     const counts = new Map<string, number>();
     for (const cheki of dayChekis) {
@@ -463,6 +465,11 @@ export default function CalendarScreen() {
     </TouchableOpacity>
   ), [colors.accent, router]);
 
+  const monthStackWidth = Math.min(44, ((monthGridWidth || screenWidth - 32) / 7) - 4);
+  // 留出旋转和叠放的横向空间；照片长边最多 36，月格行高保持不变。
+  const monthPhotoSide = Math.min(36, (monthStackWidth - 4) / 1.11);
+  const monthBackPhotoSide = monthPhotoSide - 4;
+
   const renderChekiStack = useCallback((summary: ChekiCalendarDaySummary) => {
     const imageSource: ImageSourcePropType | null = summary.latestPhotoUri
       ? { uri: summary.latestPhotoUri }
@@ -473,6 +480,11 @@ export default function CalendarScreen() {
     const thirdImageSource: ImageSourcePropType | null = summary.thirdPhotoUri
       ? { uri: summary.thirdPhotoUri }
       : null;
+    const frontSize = summary.latestPhotoUri
+      ? fitChekiSpec(summary.latestPhotoSpec ?? DEFAULT_CHEKI_SPEC, monthPhotoSide, monthPhotoSide)
+      : { width: 31, height: 43 };
+    const secondSize = fitChekiSpec(summary.secondPhotoSpec ?? DEFAULT_CHEKI_SPEC, monthBackPhotoSide, monthBackPhotoSide);
+    const thirdSize = fitChekiSpec(summary.thirdPhotoSpec ?? DEFAULT_CHEKI_SPEC, monthBackPhotoSide, monthBackPhotoSide);
     const isNoPhotoOnly = !summary.latestPhotoUri;
     const visualPhotoCount = Math.min(summary.photoCount, 4);
     const backplateCount = isNoPhotoOnly ? 0 : Math.min(Math.max(visualPhotoCount - 1, 0), 2);
@@ -481,7 +493,7 @@ export default function CalendarScreen() {
 
     return (
       <View style={{
-        width: 38,
+        width: monthStackWidth,
         height: 50,
         marginTop: calendarDisplay.showEvents || calendarDisplay.showDateItems ? 8 : 5,
       }}>
@@ -489,15 +501,15 @@ export default function CalendarScreen() {
           hasThirdPhoto ? (
             <View style={{
               position: 'absolute',
-              top: 6,
-              left: 2,
-              width: 28,
-              height: 39,
+              top: 6 + (36 - thirdSize.height) / 2,
+              left: (monthStackWidth - thirdSize.width) / 2 - 2,
+              ...thirdSize,
               borderRadius: 5,
               transform: [{ rotate: '-12deg' }],
             }}>
               <Image
                 source={thirdImageSource}
+                resizeMode="contain"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -509,10 +521,9 @@ export default function CalendarScreen() {
           ) : (
             <View style={{
               position: 'absolute',
-              top: 6,
-              left: 2,
-              width: 28,
-              height: 39,
+              top: 6 + (36 - thirdSize.height) / 2,
+              left: (monthStackWidth - thirdSize.width) / 2 - 2,
+              ...thirdSize,
               borderRadius: 5,
               backgroundColor: colors.card,
               transform: [{ rotate: '-12deg' }],
@@ -523,15 +534,15 @@ export default function CalendarScreen() {
           hasSecondPhoto ? (
             <View style={{
               position: 'absolute',
-              top: 5,
-              right: 2,
-              width: 28,
-              height: 39,
+              top: 5 + (36 - secondSize.height) / 2,
+              right: (monthStackWidth - secondSize.width) / 2 - 2,
+              ...secondSize,
               borderRadius: 5,
               transform: [{ rotate: backplateCount >= 2 ? '9deg' : '8deg' }],
             }}>
               <Image
                 source={secondImageSource}
+                resizeMode="contain"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -543,10 +554,9 @@ export default function CalendarScreen() {
           ) : (
             <View style={{
               position: 'absolute',
-              top: 5,
-              right: 2,
-              width: 28,
-              height: 39,
+              top: 5 + (36 - secondSize.height) / 2,
+              right: (monthStackWidth - secondSize.width) / 2 - 2,
+              ...secondSize,
               borderRadius: 5,
               backgroundColor: colors.card,
               transform: [{ rotate: backplateCount >= 2 ? '9deg' : '8deg' }],
@@ -555,10 +565,9 @@ export default function CalendarScreen() {
         ) : null}
         <View style={{
           position: 'absolute',
-          left: 4,
-          top: 0,
-          width: 31,
-          height: 43,
+          left: (monthStackWidth - frontSize.width) / 2,
+          top: (43 - frontSize.height) / 2,
+          ...frontSize,
           borderRadius: 5,
           shadowColor: colors.shadow,
           shadowOffset: { width: 0, height: 5 },
@@ -570,6 +579,7 @@ export default function CalendarScreen() {
           {imageSource ? (
             <Image
               source={imageSource}
+              resizeMode={isNoPhotoOnly ? "cover" : "contain"}
               style={{
                 width: '100%',
                 height: '100%',
@@ -607,7 +617,7 @@ export default function CalendarScreen() {
         </View>
       </View>
     );
-  }, [calendarDisplay, colors, isDark]);
+  }, [calendarDisplay, colors, isDark, monthStackWidth, monthPhotoSide, monthBackPhotoSide]);
 
   const renderMonthCalendar = () => (
     <>
@@ -689,7 +699,10 @@ export default function CalendarScreen() {
           ))}
         </View>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        <View
+          style={{ flexDirection: 'row', flexWrap: 'wrap' }}
+          onLayout={(event) => setMonthGridWidth(event.nativeEvent.layout.width)}
+        >
           {chekiMonthCells.map((cell, index) => {
             const selected = cell.date === selectedDate;
             const hasEvent = eventDateSet.has(cell.date);

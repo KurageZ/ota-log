@@ -50,3 +50,10 @@ export function formatChekiSpecDistribution(specs: readonly ChekiSpec[]): string
     })
     .join(' · ');
 }
+
+/** 在固定占位内按规格完整展示照片，返回照片自身的尺寸。 */
+export function fitChekiSpec(spec: ChekiSpec, maxWidth: number, maxHeight: number) {
+  const ratio = getChekiSpecAspectRatio(spec);
+  const width = Math.min(maxWidth, maxHeight * ratio);
+  return { width, height: width / ratio };
+}

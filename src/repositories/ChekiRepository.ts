@@ -2,7 +2,7 @@ import { SQLiteDatabase } from 'expo-sqlite';
 import { Cheki, ChekiCalendarDaySummary, CreateChekiInput, UpdateChekiInput } from '../types/models';
 import { generateId } from '../utils/uuid';
 import { periodLikeParam, toISODateTime } from '../utils/date';
-import { DEFAULT_CHEKI_SPEC } from '../domain/chekiSpec';
+import { DEFAULT_CHEKI_SPEC, type ChekiSpec } from '../domain/chekiSpec';
 
 const PHOTO_PROJECTION = `SELECT
   i.id,
@@ -96,7 +96,7 @@ export class ChekiRepository {
       photo_count: number;
       no_photo_count: number;
       artist_count: number;
-      photo_uris: string | null;
+      photos: string;
       fallback_artist_avatar_uri: string | null;
     }>(
       `SELECT
@@ -110,18 +110,20 @@ export class ChekiRepository {
                 AND NOT EXISTS (SELECT 1 FROM cheki_item_images image WHERE image.item_id = i.id))) AS no_photo_count,
          COUNT(DISTINCT r.artist_id) AS artist_count,
          (
-           SELECT group_concat(photo_uri, char(10))
+           SELECT json_group_array(json_object('uri', photo_uri, 'spec', spec))
            FROM (
-             SELECT COALESCE(f.photo_uri, b.photo_uri) AS photo_uri
+             SELECT COALESCE(f.photo_uri, b.photo_uri) AS photo_uri, ii.spec AS spec
              FROM cheki_records rr
              JOIN cheki_items ii ON ii.record_id = rr.id
              LEFT JOIN cheki_item_images f ON f.item_id = ii.id AND f.side = 'front'
              LEFT JOIN cheki_item_images b ON b.item_id = ii.id AND b.side = 'back'
              WHERE strftime('%Y-%m-%d', COALESCE(rr.date, rr.created_at))
                = strftime('%Y-%m-%d', COALESCE(r.date, r.created_at))
+               AND COALESCE(f.photo_uri, b.photo_uri) IS NOT NULL
              ORDER BY COALESCE(rr.date, rr.created_at) DESC, rr.created_at DESC, ii.sort_order, ii.id
+             LIMIT 3
            )
-         ) AS photo_uris,
+         ) AS photos,
          (
            SELECT a.avatar_uri
            FROM cheki_records rr
@@ -144,16 +146,19 @@ export class ChekiRepository {
       [`${year}-${String(month).padStart(2, '0')}`],
     );
     return rows.map((row) => {
-      const photoUris = (row.photo_uris ?? '').split('\n').filter(Boolean);
+      const photos: { uri: string; spec: ChekiSpec }[] = JSON.parse(row.photos);
       return {
         date: row.record_date,
         totalCount: row.total_count,
         photoCount: row.photo_count,
         noPhotoCount: row.no_photo_count,
         artistCount: row.artist_count,
-        latestPhotoUri: photoUris[0] ?? null,
-        secondPhotoUri: photoUris[1] ?? null,
-        thirdPhotoUri: photoUris[2] ?? null,
+        latestPhotoUri: photos[0]?.uri ?? null,
+        latestPhotoSpec: photos[0]?.spec ?? null,
+        secondPhotoUri: photos[1]?.uri ?? null,
+        secondPhotoSpec: photos[1]?.spec ?? null,
+        thirdPhotoUri: photos[2]?.uri ?? null,
+        thirdPhotoSpec: photos[2]?.spec ?? null,
         fallbackArtistAvatarUri: row.fallback_artist_avatar_uri,
       };
     });

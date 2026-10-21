@@ -688,6 +688,9 @@ describe('Cheki repositories', () => {
         photoCount: 1,
         noPhotoCount: 0,
         artistCount: 1,
+        latestPhotoSpec: 'three_inch_portrait',
+        secondPhotoSpec: null,
+        thirdPhotoSpec: null,
         latestPhotoUri: 'file:///cheki-1.jpg',
         secondPhotoUri: null,
         thirdPhotoUri: null,
@@ -699,6 +702,9 @@ describe('Cheki repositories', () => {
         photoCount: 0,
         noPhotoCount: 3,
         artistCount: 1,
+        latestPhotoSpec: null,
+        secondPhotoSpec: null,
+        thirdPhotoSpec: null,
         latestPhotoUri: null,
         secondPhotoUri: null,
         thirdPhotoUri: null,
@@ -748,9 +754,17 @@ describe('Cheki repositories', () => {
       '2026-03-17T12:00:00.000Z'
     );
 
+    rawDb.prepare("UPDATE cheki_items SET spec = 'square' WHERE id = ?").run('cheki-3-17-a');
+    rawDb.prepare("UPDATE cheki_items SET spec = 'five_inch_landscape' WHERE id = ?").run('cheki-3-17-b');
+    rawDb.prepare("UPDATE cheki_items SET spec = 'three_inch_landscape' WHERE id = ?").run('cheki-3-17-c');
+    rawDb.prepare("UPDATE cheki_item_images SET side = 'back' WHERE item_id = ?").run('cheki-3-17-b');
+
     const summaries = await chekiRepository.findCalendarSummariesByMonth(2026, 3);
     expect(summaries.find((summary) => summary.date === '2026-03-17')).toEqual(
       expect.objectContaining({
+        latestPhotoSpec: 'three_inch_landscape',
+        secondPhotoSpec: 'five_inch_landscape',
+        thirdPhotoSpec: 'square',
         latestPhotoUri: 'file:///cheki-3-17-c.jpg',
         secondPhotoUri: 'file:///cheki-3-17-b.jpg',
         thirdPhotoUri: 'file:///cheki-3-17-a.jpg',

@@ -180,6 +180,9 @@ export interface ChekiCalendarDaySummary {
   photoCount: number;
   noPhotoCount: number;
   artistCount: number;
+  latestPhotoSpec: import('../domain/chekiSpec').ChekiSpec | null;
+  secondPhotoSpec: import('../domain/chekiSpec').ChekiSpec | null;
+  thirdPhotoSpec: import('../domain/chekiSpec').ChekiSpec | null;
   latestPhotoUri: string | null;
   secondPhotoUri: string | null;
   thirdPhotoUri: string | null;

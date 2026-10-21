@@ -1,3 +1,4 @@
+import { DEFAULT_CHEKI_SPEC, fitChekiSpec } from '../domain/chekiSpec';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { Cheki } from '../types/models';
 import { useAppTheme } from '../theme/appTheme';
@@ -7,7 +8,6 @@ import { AppIcon } from './AppIcon';
 import { OshiAvatar } from './Oshi';
 import { resolveAvatarSource } from '../utils/avatarSource';
 
-const CHEKI_ASPECT_RATIO = 86 / 54;
 const CHEKI_DETAIL_PREVIEW_LIMIT = 3;
 const CHEKI_STACK_VISIBLE_LIMIT = 10;
 const CHEKI_DETAIL_GAP = 8;
@@ -80,8 +80,7 @@ export function ChekiStackPreviewCard({
     (areaWidth - CHEKI_DETAIL_GAP * (CHEKI_DETAIL_PREVIEW_LIMIT - 1)) / CHEKI_DETAIL_PREVIEW_LIMIT,
   );
   const cardWidth = thumbnailWidth ?? fallbackCardWidth;
-  const cardHeight = Math.round(cardWidth * CHEKI_ASPECT_RATIO);
-  const resolvedCardHeight = thumbnailHeight ?? cardHeight;
+  const resolvedCardHeight = thumbnailHeight ?? cardWidth;
   const fitColumns = Math.max(
     1,
     columns ?? Math.floor((areaWidth + CHEKI_DETAIL_GAP) / (cardWidth + CHEKI_DETAIL_GAP)),
@@ -135,16 +134,16 @@ export function ChekiStackPreviewCard({
         shouldStack ? (
           <View style={{ width: areaWidth, alignSelf: 'center', height: resolvedCardHeight + 20, position: 'relative', overflow: 'hidden' }}>
             {chekis.slice(0, previewCount).map((cheki, index) => {
+              const size = fitChekiSpec(cheki.spec ?? DEFAULT_CHEKI_SPEC, cardWidth, resolvedCardHeight);
               const isLastVisible = index === previewCount - 1;
               return (
                 <View
                   key={cheki.id}
                   style={{
                     position: 'absolute',
-                    left: stackStart + index * stackStep,
-                    top: 4,
-                    width: cardWidth,
-                    height: resolvedCardHeight,
+                    left: stackStart + index * stackStep + (cardWidth - size.width) / 2,
+                    top: 4 + (resolvedCardHeight - size.height) / 2,
+                    ...size,
                     borderRadius: 10,
                     zIndex: index + 1,
                     ...thumbnailShadow,
@@ -184,6 +183,7 @@ export function ChekiStackPreviewCard({
               flexDirection: 'row',
               gap: CHEKI_DETAIL_GAP,
               justifyContent: 'center',
+              alignItems: 'center',
             }}
           >
             {chekis.slice(0, previewCount).map((cheki) => (
@@ -193,15 +193,18 @@ export function ChekiStackPreviewCard({
                   width: cardWidth,
                   height: resolvedCardHeight,
                   borderRadius: 10,
-                  ...thumbnailShadow,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                <Image
-                  source={{ uri: cheki.photo_uri }}
-                  resizeMethod="resize"
-                  resizeMode="contain"
-                  style={{ width: '100%', height: '100%', borderRadius: 10, backgroundColor: colors.cardAlt }}
-                />
+                <View style={{ ...fitChekiSpec(cheki.spec ?? DEFAULT_CHEKI_SPEC, cardWidth, resolvedCardHeight), borderRadius: 10, ...thumbnailShadow }}>
+                  <Image
+                    source={{ uri: cheki.photo_uri }}
+                    resizeMethod="resize"
+                    resizeMode="contain"
+                    style={{ width: '100%', height: '100%', borderRadius: 10, backgroundColor: colors.cardAlt }}
+                  />
+                </View>
               </View>
             ))}
           </View>

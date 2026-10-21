@@ -20,6 +20,7 @@ const palettes = {
 function summary(overrides: Partial<ChekiCalendarDaySummary>): ChekiCalendarDaySummary {
   return {
     date: '2026-08-15', totalCount: 3, photoCount: 1, noPhotoCount: 2, artistCount: 1,
+    latestPhotoSpec: 'three_inch_portrait', secondPhotoSpec: null, thirdPhotoSpec: null,
     latestPhotoUri: 'file:///photo.jpg', secondPhotoUri: null, thirdPhotoUri: null,
     fallbackArtistAvatarUri: null, ...overrides,
   };
