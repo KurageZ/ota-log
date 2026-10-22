@@ -1,3 +1,4 @@
+import { ArtistCollectionRepository } from '../../repositories/ArtistCollectionRepository';
 import Database from 'better-sqlite3';
 import { File } from 'expo-file-system';
 import { Alert } from 'react-native';
@@ -119,6 +120,7 @@ function createRepositories(rawDb: Database.Database): Repositories {
   return {
     rawDb: rawDbAdapter as Repositories['rawDb'],
     artists: new ArtistRepository(rawDbAdapter as Repositories['rawDb']),
+    artistCollections: new ArtistCollectionRepository(rawDbAdapter as Repositories['rawDb']),
     events: new EventRepository(rawDbAdapter as Repositories['rawDb']),
     eventSchedules: new EventScheduleRepository(rawDbAdapter as Repositories['rawDb']),
     trips: new TripRepository(rawDbAdapter as Repositories['rawDb']),
@@ -211,6 +213,24 @@ describe('backup artist background metadata support', () => {
 
   afterEach(() => {
     rawDb.close();
+  });
+
+  test('collections round-trip manual selections and expand current members after restore', async () => {
+    rawDb.exec(`INSERT INTO artists (id,name,artist_type,created_at) VALUES
+      ('collection-group','团体','group','2026-01-01'), ('collection-person','个人','person','2026-01-01');
+      INSERT INTO artist_group_memberships(id,person_artist_id,group_artist_id,created_at,updated_at)
+      VALUES ('collection-membership','collection-person','collection-group','2026-01-01','2026-01-01');`);
+    const id = await repositories.artistCollections.save(null, '事务所', ['collection-group']);
+    const backup = await buildBackupData(repositories);
+    expect(backup.artist_collection_artists).toEqual([{ collection_id: id, artist_id: 'collection-group' }]);
+    const restored = await buildRestoredBackupData(backup as unknown as Parameters<typeof buildRestoredBackupData>[0], new Map());
+    await restoreBackupData(repositories, restored);
+    expect(await repositories.artistCollections.get(id)).toMatchObject({ name: '事务所' });
+    expect((await repositories.artistCollections.resolveArtists(id)).map((artist) => artist.id).sort())
+      .toEqual(['collection-group', 'collection-person']);
+    const { artist_collections, artist_collection_artists, ...legacy } = backup;
+    await restoreBackupData(repositories, legacy as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect(await repositories.artistCollections.list()).toEqual([]);
   });
 
   test('buildBackupData includes artist background metadata', async () => {

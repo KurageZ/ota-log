@@ -61,6 +61,7 @@ function toRepositoryFilter(keyword: string, filters: EventListFilters): EventFi
   return {
     keyword: keyword.trim() || undefined,
     startDate: filters.date?.startDate,
+    dateBasis: filters.dateBasis,
     endDate: filters.date?.endDate,
     statuses: filters.statuses,
     artistIds: filters.artistIds,
@@ -125,7 +126,7 @@ export default function EventsIndexScreen() {
 
   const deepLinkSignature = JSON.stringify([
     params.keyword, params.city, params.venue, params.status,
-    params.artist_id, params.year, params.month, params.startDate, params.endDate,
+    params.dateBasis, params.artist_id, params.year, params.month, params.startDate, params.endDate,
     params.min_score, params.scope,
   ]);
   useEffect(() => {
@@ -139,7 +140,7 @@ export default function EventsIndexScreen() {
     setKeyword(incoming.keyword);
     router.setParams({
       keyword: '', city: '', venue: '', status: '', artist_id: '',
-      year: '', month: '', startDate: '', endDate: '', min_score: '', scope: '',
+      dateBasis: '', year: '', month: '', startDate: '', endDate: '', min_score: '', scope: '',
     });
   }, [
     artists,
@@ -496,12 +497,12 @@ export default function EventsIndexScreen() {
             requestAnimationFrame(() => setFilterVisible(true));
           }}
           onClear={() => {
-            setDraftFilters((current) => ({ ...current, date: null }));
+            setDraftFilters((current) => ({ ...current, date: null, dateBasis: undefined }));
             setDatePickerMode(null);
             requestAnimationFrame(() => setFilterVisible(true));
           }}
           onConfirm={(date) => {
-            setDraftFilters((current) => ({ ...current, date }));
+            setDraftFilters((current) => ({ ...current, date, dateBasis: undefined }));
             setDatePickerMode(null);
             requestAnimationFrame(() => setFilterVisible(true));
           }}

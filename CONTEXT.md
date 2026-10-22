@@ -20,6 +20,10 @@ _Avoid_: Member, solo artist
 An Artist Type for an Artist that may receive Person members. A Group does not itself participate as a member of another Group.
 _Avoid_: Parent artist, folder, organization hierarchy
 
+**Artist Tag**（实现名 `ArtistCollection`）:
+A user-named, flat set of Artists for personal organization and retrospective statistics. Artists may belong to multiple collections. Its effective contents combine manually included Artists with the current formal members of included Groups; duplicates are counted once. The current set applies to all selected historical records, without restricting a Person's records to their membership period. Manually including a Person keeps them in the collection after leaving a Group.
+_Avoid_: Group, Group Membership, historical agency affiliation, exclusive folder
+
 **Basic Affiliation**:
 An undated association between two Artists whose Artist Types are both unset. Each member may have at most one parent, each parent may have many members, and acyclic nesting is allowed; it does not classify either Artist, interact with typed Artists, or participate in indirect association queries.
 _Avoid_: Group Membership, inferred group, inferred person

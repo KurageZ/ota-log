@@ -842,6 +842,19 @@ export default function EditArtistScreen() {
             ) : null}
           </FormCard>
 
+          <FormSectionLabel label="标签" />
+          <FormCard>
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() => router.push({ pathname: '/artist-collections', params: { artist_id: id } })}
+              style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            >
+              <Text style={{ flex: 1, color: colors.text, fontSize: 15 }}>管理艺人标签</Text>
+              <AppIcon name="chevron" variant="forward" size={18} color={colors.chevron} />
+            </TouchableOpacity>
+          </FormCard>
+
           <FormSectionLabel label="背景图" />
           <FormCard>
             <View style={{ width: '100%', alignItems: 'center' }}>

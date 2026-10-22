@@ -1,3 +1,4 @@
+import { ArtistCollectionRepository } from '../repositories/ArtistCollectionRepository';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import * as SQLite from 'expo-sqlite';
 import { SQLiteDatabase } from 'expo-sqlite';
@@ -22,6 +23,7 @@ import { ChekiWidgetGroupRepository } from '../repositories/ChekiWidgetGroupRepo
 
 export interface Repositories {
   artists: ArtistRepository;
+  artistCollections: ArtistCollectionRepository;
   events: EventRepository;
   eventSchedules: EventScheduleRepository;
   trips: TripRepository;
@@ -46,6 +48,7 @@ function buildRepositories(db: SQLiteDatabase): Repositories {
   return {
     rawDb: db,
     artists: new ArtistRepository(db),
+    artistCollections: new ArtistCollectionRepository(db),
     events: new EventRepository(db),
     eventSchedules: new EventScheduleRepository(db),
     trips: new TripRepository(db),

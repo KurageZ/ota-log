@@ -28,6 +28,7 @@
 
 - UI/UX 设计：[product/ui-ux.md](product/ui-ux.md)
 - 艺人页面：[product/artist-pages.md](product/artist-pages.md)
+- 艺人标签：[product/artist-collections.md](product/artist-collections.md)
 - 切册页面：[product/cheki-pages.md](product/cheki-pages.md)
 - 日历页面：[product/calendar.md](product/calendar.md)
 - 活动页面：[product/event-pages.md](product/event-pages.md)
@@ -38,7 +39,7 @@
 - 首页置顶信息功能设计：[product/home-pinned-info.md](product/home-pinned-info.md)
 - 统计自定义功能设计：[product/stats-customization.md](product/stats-customization.md)
 - 电子切册筛选与规格重构：[product/cheki-filter-refactor.md](product/cheki-filter-refactor.md)
-- iOS 拍立得分组小组件设计：[product/ios-cheki-widget-groups.md](product/ios-cheki-widget-groups.md)
+- iOS 拍立得标签小组件设计：[product/ios-cheki-widget-groups.md](product/ios-cheki-widget-groups.md)
 - 活动详情分享功能设计：[product/event-sharing.md](product/event-sharing.md)
 - iOS 实时活动功能设计：[product/live-activity.md](product/live-activity.md)
 - 活动搜索与筛选：[product/activity-search-filter.md](product/activity-search-filter.md)

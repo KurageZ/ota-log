@@ -1,3 +1,5 @@
+import type { ArtistCollection } from '../../../src/repositories/ArtistCollectionRepository';
+import { ReadingContainer } from '../../../src/components/adaptive/AppContainers';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -144,6 +146,7 @@ export function ArtistDetailScreen({
 
   const [loading, setLoading] = useState(true);
   const loadedArtistId = useRef<string | null>(null);
+  const [collections, setCollections] = useState<ArtistCollection[]>([]);
   const [artist, setArtist] = useState<Artist | null>(null);
   const [parentArtist, setParentArtist] = useState<Artist | null>(null);
   const [currentGroupCount, setCurrentGroupCount] = useState(0);
@@ -193,6 +196,7 @@ export function ArtistDetailScreen({
   const load = useCallback(async () => {
     if (!id) {
       setArtist(null);
+      setCollections([]);
       setParentArtist(null);
       setCurrentGroupCount(0);
       setMembers([]);
@@ -207,7 +211,7 @@ export function ArtistDetailScreen({
     }
 
     setLoading(loadedArtistId.current !== id);
-    const [config, currentArtist, artistEvents, chekis, manuals, memberArtists, allEvents] = await Promise.all([
+    const [config, currentArtist, artistEvents, chekis, manuals, memberArtists, allEvents, artistCollections] = await Promise.all([
       db.userConfig.getConfig(),
       db.artists.findById(id),
       db.events.findByArtistId(id),
@@ -215,9 +219,11 @@ export function ArtistDetailScreen({
       db.chekiManualEntries.findByArtistId(id),
       db.artists.findMembers(id),
       db.events.findAll(),
+      db.artistCollections.findByArtistId(id),
     ]);
 
     setArtist(currentArtist);
+    setCollections(artistCollections);
     if (currentArtist?.background_uri && !currentArtist.background_color) {
       void (async () => {
         const derivedColor = await extractArtistBackgroundColor(currentArtist.background_uri!);
@@ -1286,7 +1292,42 @@ export function ArtistDetailScreen({
               ) : null}
             </View>
           </>
-        )}</View>}
+        )}
+          {collections.length > 0 ? (
+            <ReadingContainer style={{ marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {collections.map((collection) => (
+                  <TouchableOpacity
+                    key={collection.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`查看标签${collection.name}`}
+                    onPress={() => router.push(`/artist-collections/${collection.id}`)}
+                    style={{ borderRadius: 999, overflow: 'hidden' }}
+                  >
+                    {usesLiquidGlass ? (
+                      <GlassView
+                        glassEffectStyle="regular"
+                        colorScheme={pDark ? 'dark' : 'light'}
+                        isInteractive
+                        style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 }}
+                      >
+                        <Text style={{ color: actionPillText, fontWeight: '600' }}>{collection.name}</Text>
+                      </GlassView>
+                    ) : (
+                      <View style={{
+                        borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10,
+                        backgroundColor: reduceTransparency ? colors.card : actionPillBackground,
+                        borderWidth: 1, borderColor: actionPillBorder,
+                      }}>
+                        <Text style={{ color: reduceTransparency ? colors.accent : actionPillText, fontWeight: '600' }}>{collection.name}</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ReadingContainer>
+          ) : null}
+        </View>}
         ListFooterComponent={activeTab === 'cheki' ? (artistChekiItems.length === 0 ? renderChekiEmptyState() : null) : (events.length === 0 ? (
           <View style={{ paddingHorizontal: 16 }}>
             <EmptyState icon="music" message="还没有记录的活动" borderless={hasBackground}

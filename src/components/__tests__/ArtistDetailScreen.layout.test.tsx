@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { FlatList, ImageBackground, Text, View } from 'react-native';
 
+import { router } from 'expo-router';
 import ArtistDetailScreen from '../../../app/artists/[id]/index';
 
 jest.mock('react-native-reanimated', () => {
@@ -25,6 +26,7 @@ jest.mock('react-native-reanimated', () => {
 });
 
 const mockDb = {
+  artistCollections: { findByArtistId: jest.fn().mockResolvedValue([]) },
   userConfig: {
     getConfig: jest.fn(),
   },
@@ -94,12 +96,14 @@ jest.mock('../../context/DBContext', () => ({
   useDB: () => mockDb,
 }));
 
+let mockPaletteIsDark = true;
+
 jest.mock('../../utils/artistBackdrop', () => ({
   deriveArtistBackdropPalette: () => ({
     headerColor: '#1b1433',
     heroOverlayBottomColors: ['transparent', 'rgba(0,0,0,0.3)', '#1b1433'],
     heroOverlayTopColors: ['rgba(0,0,0,0.35)', 'transparent', 'transparent'],
-    paletteIsDark: true,
+    paletteIsDark: mockPaletteIsDark,
     surfaceColor: '#1b1433',
   }),
   extractArtistBackgroundColor: jest.fn(),
@@ -180,6 +184,8 @@ describe('ArtistDetailScreen background layout', () => {
   let renderer: ReactTestRenderer;
 
   beforeEach(() => {
+    mockPaletteIsDark = true;
+    mockDb.artistCollections.findByArtistId.mockResolvedValue([]);
     mockDb.userConfig.getConfig.mockResolvedValue({ oshi_artist_id: null });
     mockDb.artists.findById.mockResolvedValue({
       id: 'artist-1',
@@ -209,6 +215,25 @@ describe('ArtistDetailScreen background layout', () => {
   afterEach(() => {
     act(() => renderer.unmount());
     jest.clearAllMocks();
+  });
+
+  test.each([
+    [true, true, 'rgba(15,10,30,0.45)', '#fff'],
+    [true, false, 'rgba(255,255,255,0.72)', 'rgba(0,0,0,0.82)'],
+    [false, false, '#fff', '#6750a4'],
+  ])('shows clickable tag pills with background=%s, dark palette=%s', async (background, dark, surface, foreground) => {
+    mockPaletteIsDark = dark as boolean;
+    const artist = await mockDb.artists.findById();
+    mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: background ? artist.background_uri : null });
+    mockDb.artistCollections.findByArtistId.mockResolvedValue([{ id: 'tag-1', name: '喜欢的艺人' }]);
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    const pill = renderer.root.findAllByProps({ accessibilityLabel: '查看标签喜欢的艺人' })[0];
+    const material = pill.findAllByType(View).find((node) => node.props.style?.backgroundColor === surface);
+    expect(material).toBeDefined();
+    expect(material!.props.style.borderRadius).toBe(999);
+    expect(material!.findByType(Text).props.style.color).toBe(foreground);
+    act(() => pill.props.onPress());
+    expect(router.push).toHaveBeenLastCalledWith('/artist-collections/tag-1');
   });
 
   test('keeps the list mounted while refreshing on return and applies updated events', async () => {

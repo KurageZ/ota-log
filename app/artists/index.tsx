@@ -1,3 +1,4 @@
+import { ArtistCollectionsScreen } from '../../src/screens/ArtistCollectionsScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, ActivityIndicator,
@@ -5,7 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, router, useFocusEffect } from 'expo-router';
-import SegmentedControl from '@expo/ui/community/segmented-control';
+import { ArtistManagementMenu } from '../../src/components/ArtistManagementMenu';
 import { useDB } from '../../src/context/DBContext';
 import { Artist } from '../../src/types/models';
 import { resolveAvatarSource } from '../../src/utils/avatarSource';
@@ -17,7 +18,6 @@ import { SearchFilterBar } from '../../src/components/SearchFilterBar';
 import { FilterSheet, FilterSection } from '../../src/components/FilterSheet';
 import { FilteredEmptyState } from '../../src/components/FilteredEmptyState';
 import { AppIcon } from '../../src/components/AppIcon';
-import { NativeAddToolbar } from '../../src/components/native-add-toolbar';
 import { showOperationFailedAlert } from '../../src/utils/failureAlert';
 import { hapticError, hapticFavoriteToggle } from '../../src/utils/haptics';
 import { SCROLL_SCREEN_SAFE_AREA_EDGES } from '../../src/utils/safeArea';
@@ -35,39 +35,58 @@ import {
 } from '../../src/components/adaptive/MasterDetailLayout';
 import { ArtistDetailScreen } from './[id]/index';
 
-type FilterTab = 'all' | 'favorites';
+type FilterTab = 'all' | 'collections';
+type FavoriteFilter = 'favorite' | 'not_favorite' | null;
 type ArtistEventFilter = 'attended' | null;
 type ArtistTypeFilter = 'person' | 'group' | 'unset' | null;
 interface ArtistFilterDraft {
+  tagId: string | null;
+  favoriteFilter: FavoriteFilter;
   hasChekiOnly: boolean;
   eventFilter: ArtistEventFilter;
   groupFilter: ArtistGroupFilter;
   typeFilter: ArtistTypeFilter;
 }
 const EMPTY_ARTIST_FILTERS: ArtistFilterDraft = {
+  tagId: null,
+  favoriteFilter: null,
   hasChekiOnly: false,
   eventFilter: null,
   groupFilter: null,
   typeFilter: null,
 };
-const IS_IOS = process.env.EXPO_OS === 'ios';
 const ARTIST_TYPE_NOTICE_DISMISSED_KEY = 'artist_type_notice_dismissed_v1';
+
+// Keep browsing state across route unmounts, scoped to the active database session.
+const browsingStates = new WeakMap<ReturnType<typeof useDB>, ArtistFilterDraft & {
+  view: FilterTab;
+  searchQuery: string;
+}>();
 
 export default function ArtistsScreen() {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
+  const initialBrowsingState = useMemo(() => browsingStates.get(db) ?? {
+    ...EMPTY_ARTIST_FILTERS, view: 'all' as const, searchQuery: '',
+  }, [db]);
 
   const [artists, setArtists] = useState<Artist[]>([]);
-  const [filter, setFilter] = useState<FilterTab>('all');
-  const [hasChekiOnly, setHasChekiOnly] = useState(false);
+  const [filter, setFilter] = useState<FilterTab>(initialBrowsingState.view);
+  const showingCollections = filter === 'collections';
+  const createItem = () => router.push(showingCollections ? '/artist-collections/new' : '/artists/new');
+  const createLabel = showingCollections ? '新建标签' : '新建艺人';
+  const [tags, setTags] = useState<Array<{ id: string; name: string; artistIds: Set<string> }>>([]);
+  const [tagId, setTagId] = useState<string | null>(initialBrowsingState.tagId);
+  const [favoriteFilter, setFavoriteFilter] = useState<FavoriteFilter>(initialBrowsingState.favoriteFilter);
+  const [hasChekiOnly, setHasChekiOnly] = useState(initialBrowsingState.hasChekiOnly);
   const [chekiArtistIds, setChekiArtistIds] = useState<Set<string>>(new Set());
   const [eventArtistIds, setEventArtistIds] = useState<Set<string>>(new Set());
   const [currentGroupLabels, setCurrentGroupLabels] = useState<Record<string, string>>({});
-  const [eventFilter, setEventFilter] = useState<ArtistEventFilter>(null);
-  const [groupFilter, setGroupFilter] = useState<ArtistGroupFilter>(null);
-  const [typeFilter, setTypeFilter] = useState<ArtistTypeFilter>(null);
+  const [eventFilter, setEventFilter] = useState<ArtistEventFilter>(initialBrowsingState.eventFilter);
+  const [groupFilter, setGroupFilter] = useState<ArtistGroupFilter>(initialBrowsingState.groupFilter);
+  const [typeFilter, setTypeFilter] = useState<ArtistTypeFilter>(initialBrowsingState.typeFilter);
   const [showTypeNotice, setShowTypeNotice] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialBrowsingState.searchQuery);
   const [filterVisible, setFilterVisible] = useState(false);
   const [filterDraft, setFilterDraft] = useState<ArtistFilterDraft>(EMPTY_ARTIST_FILTERS);
   const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
@@ -76,6 +95,13 @@ export default function ArtistsScreen() {
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null);
   const [detailWidth, setDetailWidth] = useState<number | undefined>();
   const { isWide } = useWindowMode();
+
+  useEffect(() => {
+    browsingStates.set(db, {
+      view: filter, searchQuery, tagId, favoriteFilter,
+      hasChekiOnly, eventFilter, groupFilter, typeFilter,
+    });
+  }, [db, filter, searchQuery, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
 
   const parentNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -87,8 +113,11 @@ export default function ArtistsScreen() {
 
   const filteredArtists = useMemo(() => {
     const searched = filterArtistsByQuery(artists, searchQuery, oshiArtistId);
+    const tag = tags.find((item) => item.id === tagId);
     return searched.filter((artist) => {
-      if (filter === 'favorites' && artist.is_favorite !== 1) return false;
+      if (tagId && !tag?.artistIds.has(artist.id)) return false;
+      if (favoriteFilter === 'favorite' && artist.is_favorite !== 1) return false;
+      if (favoriteFilter === 'not_favorite' && artist.is_favorite === 1) return false;
       if (hasChekiOnly && !chekiArtistIds.has(artist.id)) return false;
       if (eventFilter === 'attended' && !eventArtistIds.has(artist.id)) return false;
       if (!matchesArtistGroupFilter(
@@ -101,7 +130,7 @@ export default function ArtistsScreen() {
       if (typeFilter === 'unset' && artist.artist_type != null) return false;
       return true;
     });
-  }, [artists, searchQuery, oshiArtistId, filter, hasChekiOnly, chekiArtistIds, eventFilter, eventArtistIds, groupFilter, typeFilter, currentGroupLabels]);
+  }, [artists, searchQuery, oshiArtistId, tags, tagId, favoriteFilter, hasChekiOnly, chekiArtistIds, eventFilter, eventArtistIds, groupFilter, typeFilter, currentGroupLabels]);
 
   useEffect(() => {
     void AsyncStorage.getItem(ARTIST_TYPE_NOTICE_DISMISSED_KEY).then((dismissed) => {
@@ -113,11 +142,12 @@ export default function ArtistsScreen() {
     setIsLoading(true);
     setLoadFailed(false);
     try {
-      const [data, distinctChekiArtistIds, distinctEventArtistIds, config] = await Promise.all([
+      const [data, distinctChekiArtistIds, distinctEventArtistIds, config, collections] = await Promise.all([
         db.artists.findAll(),
         db.cheki.findDistinctArtistIds(),
         db.events.findDistinctArtistIds(),
         db.userConfig.getConfig(),
+        db.artistCollections.list(),
       ]);
       const groupSummaries = await db.artists.findCurrentGroupSummaries(toISODate(new Date()));
       const groupNames = new Map<string, string[]>();
@@ -126,6 +156,13 @@ export default function ArtistsScreen() {
         names.push(summary.group_name);
         groupNames.set(summary.person_artist_id, names);
       });
+      const today = toISODate(new Date());
+      const resolvedTags = await Promise.all(collections.map(async (collection) => ({
+        id: collection.id,
+        name: collection.name,
+        artistIds: new Set((await db.artistCollections.resolveArtists(collection.id, today)).map((artist) => artist.id)),
+      })));
+      setTags(resolvedTags);
       setArtists(data);
       setCurrentGroupLabels(Object.fromEntries(
         [...groupNames].map(([artistId, names]) => [
@@ -166,6 +203,23 @@ export default function ArtistsScreen() {
       ],
     },
     {
+      key: 'tag',
+      title: '标签',
+      value: filterDraft.tagId,
+      onChange: (value) => setFilterDraft((draft) => ({ ...draft, tagId: value })),
+      options: tags.map((tag) => ({ value: tag.id, label: tag.name })),
+    },
+    {
+      key: 'favorite',
+      title: '收藏',
+      value: filterDraft.favoriteFilter,
+      onChange: (value) => setFilterDraft((draft) => ({ ...draft, favoriteFilter: value as FavoriteFilter })),
+      options: [
+        { value: 'favorite', label: '已收藏' },
+        { value: 'not_favorite', label: '未收藏' },
+      ],
+    },
+    {
       key: 'cheki',
       title: '拍立得记录',
       value: filterDraft.hasChekiOnly ? 'has_cheki' : null,
@@ -189,11 +243,13 @@ export default function ArtistsScreen() {
         { value: 'no_parent', label: '无所属团体' },
       ],
     },
-  ], [filterDraft]);
+  ], [filterDraft, tags]);
 
   const clearFilter = useCallback(() => {
     setSearchQuery('');
     setFilter('all');
+    setFavoriteFilter(null);
+    setTagId(null);
     setHasChekiOnly(false);
     setEventFilter(null);
     setGroupFilter(null);
@@ -202,6 +258,12 @@ export default function ArtistsScreen() {
 
   const activeSearchFilters = useMemo(() => {
     const filters: Array<{ id: string; label: string; onPress: () => void }> = [];
+    if (tagId) {
+      filters.push({ id: `tag:${tagId}`, label: tags.find((tag) => tag.id === tagId)?.name ?? '已删除的标签', onPress: () => setTagId(null) });
+    }
+    if (favoriteFilter) {
+      filters.push({ id: `favorite:${favoriteFilter}`, label: favoriteFilter === 'favorite' ? '已收藏' : '未收藏', onPress: () => setFavoriteFilter(null) });
+    }
     if (hasChekiOnly) {
       filters.push({ id: 'cheki:has_cheki', label: '有拍立得', onPress: () => setHasChekiOnly(false) });
     }
@@ -223,7 +285,7 @@ export default function ArtistsScreen() {
       });
     }
     return filters;
-  }, [hasChekiOnly, eventFilter, groupFilter, typeFilter]);
+  }, [tags, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
 
   const handleToggleFavorite = async (artist: Artist) => {
     if (artist.id === oshiArtistId && artist.is_favorite === 1) {
@@ -252,7 +314,6 @@ export default function ArtistsScreen() {
   const borderColor = colors.divider;
   const hasAnyFilter = Boolean(
     searchQuery.trim() ||
-    filter === 'favorites' ||
     activeSearchFilters.length > 0
   );
 
@@ -273,21 +334,15 @@ export default function ArtistsScreen() {
           headerShadowVisible: false,
           headerTintColor: colors.accent,
           headerTitleStyle: { color: colors.heading, fontWeight: '700' },
-          headerRight: IS_IOS || isWide ? undefined : () => (
-            <TouchableOpacity
-              onPress={() => router.push('/artists/new')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={{ paddingRight: 4 }}
-            >
-              <AppIcon name="add" size={24} color={colors.accent} />
-            </TouchableOpacity>
+          headerRight: isWide || process.env.EXPO_OS === 'ios' ? undefined : () => (
+            <ArtistManagementMenu value={filter} onChange={handleFilterChange} onCreate={createItem} />
           ),
         }}
       />
       <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: bg }}>
         <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
           <View
-            style={isWide ? {
+            style={isWide && !showingCollections ? {
               width: MASTER_PANE_WIDTH,
               flexShrink: 0,
               borderRightWidth: 1,
@@ -297,13 +352,14 @@ export default function ArtistsScreen() {
           {isWide ? (
             <MasterPaneHeader
               title="艺人管理"
-              actionLabel="新建艺人"
-              onAction={() => router.push('/artists/new')}
+              action={<ArtistManagementMenu value={filter} onChange={handleFilterChange} onCreate={createItem} />}
+              actionLabel={createLabel}
+              onAction={createItem}
               colors={colors}
             />
           ) : null}
           <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-          {showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (
+          {!showingCollections && showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (
             <View style={{
               marginBottom: 12, padding: 14, borderRadius: 14,
               backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder,
@@ -331,30 +387,19 @@ export default function ArtistsScreen() {
               </View>
             </View>
           ) : null}
-          <SearchFilterBar
+          {!showingCollections ? <SearchFilterBar
             keyword={searchQuery}
             onKeywordChange={setSearchQuery}
             placeholder="输入关键词搜索"
             onOpenFilter={() => {
-              setFilterDraft({ hasChekiOnly, eventFilter, groupFilter, typeFilter });
+              setFilterDraft({ tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter });
               setFilterVisible(true);
             }}
             activeFilters={activeSearchFilters}
             activeCount={activeSearchFilters.length}
             isDark={isDark}
-          />
-          <View style={{ marginBottom: 12 }}>
-            <SegmentedControl
-              values={['全部艺人', '收藏艺人']}
-              selectedIndex={filter === 'favorites' ? 1 : 0}
-              appearance={isDark ? 'dark' : 'light'}
-              onChange={({ nativeEvent }) => {
-                handleFilterChange(nativeEvent.selectedSegmentIndex === 1 ? 'favorites' : 'all');
-              }}
-              style={{ height: 60 }}
-            />
-          </View>
-          {loadFailed ? (
+          /> : null}
+          {!showingCollections && loadFailed ? (
             <View
               style={{
                 marginBottom: 12,
@@ -383,7 +428,7 @@ export default function ArtistsScreen() {
           ) : null}
         </View>
 
-        <FlatList
+        {showingCollections ? <ArtistCollectionsScreen embedded /> : <FlatList
           contentInsetAdjustmentBehavior="automatic"
           data={filteredArtists}
           keyExtractor={(a) => a.id}
@@ -499,9 +544,9 @@ export default function ArtistsScreen() {
               </TouchableOpacity>
             );
           }}
-        />
+        />}
           </View>
-          {isWide ? (
+          {isWide && !showingCollections ? (
             <View
               style={{ flex: 1, minWidth: 0 }}
               onLayout={(event) => setDetailWidth(event.nativeEvent.layout.width)}
@@ -531,6 +576,8 @@ export default function ArtistsScreen() {
           onReset={() => setFilterDraft(EMPTY_ARTIST_FILTERS)}
           onClose={() => setFilterVisible(false)}
           onApply={() => {
+            setTagId(filterDraft.tagId);
+            setFavoriteFilter(filterDraft.favoriteFilter);
             setHasChekiOnly(filterDraft.hasChekiOnly);
             setEventFilter(filterDraft.eventFilter);
             setGroupFilter(filterDraft.groupFilter);
@@ -539,11 +586,9 @@ export default function ArtistsScreen() {
           }}
         />
       </SafeAreaView>
-      {IS_IOS && !isWide ? (
-        <NativeAddToolbar
-          accessibilityLabel="新建艺人"
-          onPress={() => router.push('/artists/new')}
-        />
+
+      {process.env.EXPO_OS === 'ios' && !isWide ? (
+        <ArtistManagementMenu nativeToolbar value={filter} onChange={handleFilterChange} onCreate={createItem} />
       ) : null}
     </>
   );

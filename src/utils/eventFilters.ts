@@ -5,6 +5,7 @@ export type EventDateFilter = DateFilter;
 
 export interface EventListFilters {
   date: EventDateFilter;
+  dateBasis?: 'first';
   statuses: EventStatus[];
   artistIds: string[];
   artistScope: 'favorite' | 'oshi' | null;
@@ -62,6 +63,7 @@ export interface EventFilterRouteParams {
   endDate?: string | string[];
   min_score?: string | string[];
   scope?: string | string[];
+  dateBasis?: string | string[];
 }
 
 const EVENT_STATUSES: EventStatus[] = ['wishlist', 'planned', 'completed', 'cancelled'];
@@ -111,6 +113,8 @@ export function buildEventDeepLinkState(
       ? { mode: 'month', startDate: `${year}-${String(month).padStart(2, '0')}-01`, endDate: monthEnd(year, month) }
       : { mode: 'year', startDate: `${year}-01-01`, endDate: `${year}-12-31` };
   }
+
+  if (firstParam(params.dateBasis) === 'first') filters.dateBasis = 'first';
 
   filters.statuses = listParam(params.status).filter((value): value is EventStatus => EVENT_STATUSES.includes(value as EventStatus));
   const selectable = new Set(context.selectableArtistIds);

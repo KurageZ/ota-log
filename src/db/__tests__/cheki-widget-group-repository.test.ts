@@ -22,7 +22,7 @@ describe('ChekiWidgetGroupRepository', () => {
   test('fresh migration creates six unconfigured slots', async () => {
     const { db } = await setup();
     expect(await db.getAllAsync('SELECT slot FROM cheki_widget_groups ORDER BY slot')).toHaveLength(6);
-    expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(24);
+    expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(25);
   });
 
   test('upgrades a representative v22 database and preserves existing cheki data', async () => {
@@ -38,7 +38,7 @@ describe('ChekiWidgetGroupRepository', () => {
 
     await runMigrations(db);
 
-    expect(raw.pragma('user_version', { simple: true })).toBe(24);
+    expect(raw.pragma('user_version', { simple: true })).toBe(25);
     expect(raw.prepare('SELECT slot, name, source_type FROM cheki_widget_groups ORDER BY slot').all())
       .toEqual(Array.from({ length: 6 }, (_, index) => ({
         slot: index + 1,
@@ -61,7 +61,7 @@ describe('ChekiWidgetGroupRepository', () => {
     raw.pragma('user_version = 23');
     const before = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all();
     await runMigrations(db);
-    expect(raw.pragma('user_version', { simple: true })).toBe(24);
+    expect(raw.pragma('user_version', { simple: true })).toBe(25);
     const after = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all() as Record<string, unknown>[];
     expect(after.map(({ recent_days, recent_count, ...row }) => {
       expect(recent_days).toBeNull(); expect(recent_count).toBeNull(); return row;

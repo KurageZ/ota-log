@@ -8,11 +8,13 @@ export const MASTER_PANE_WIDTH = 360;
 export function MasterPaneHeader({
   title,
   actionLabel,
+  action,
   onAction,
   colors,
 }: {
   title: string;
   actionLabel: string;
+  action?: ReactNode;
   onAction: () => void;
   colors: { header: string; heading: string; accent: string; divider: string };
 }) {
@@ -36,7 +38,7 @@ export function MasterPaneHeader({
       <Text style={{ fontSize: 17, fontWeight: '700', color: colors.heading }}>
         {title}
       </Text>
-      <TouchableOpacity
+      {action ?? <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
         onPress={onAction}
@@ -44,7 +46,7 @@ export function MasterPaneHeader({
         style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
       >
         <AppIcon name="add" size={22} color={colors.accent} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }

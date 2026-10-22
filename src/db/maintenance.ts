@@ -12,6 +12,8 @@ WITH RECURSIVE referenced(id) AS (
   UNION
   SELECT artist_id FROM cheki_records WHERE artist_id IS NOT NULL
   UNION
+  SELECT artist_id FROM artist_collection_artists
+  UNION
   SELECT artist_id FROM important_date_artists
   UNION
   SELECT oshi_artist_id FROM user_config WHERE id = 'default' AND oshi_artist_id IS NOT NULL

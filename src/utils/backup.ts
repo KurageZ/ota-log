@@ -13,7 +13,7 @@ import { generateId } from './uuid';
 import { normalizeArtistConfirmationMode } from './artistConfirmation';
 import { normalizeChekiSpec } from '../domain/chekiSpec';
 
-export const BACKUP_VERSION = 10;
+export const BACKUP_VERSION = 11;
 /** 备份格式自该版本起支持“艺人类型”（artists.artist_type、普通所属与正式团体履历）。 */
 const ARTIST_TYPE_SUPPORTED_BACKUP_VERSION = 9;
 const FULL_BACKUP_MANIFEST_FORMAT = 'ota-log-full-backup';
@@ -32,6 +32,8 @@ interface BackupData {
   artists: Row[];
   artist_basic_affiliations: Row[];
   artist_group_memberships: Row[];
+  artist_collections: Row[];
+  artist_collection_artists: Row[];
   trips: Awaited<ReturnType<Repositories['trips']['findAll']>>;
   events: Row[];
   event_sessions: Row[];
@@ -82,6 +84,8 @@ interface ImportDataShape {
   artists?: Row[];
   artist_basic_affiliations?: Row[];
   artist_group_memberships?: Row[];
+  artist_collections?: Row[];
+  artist_collection_artists?: Row[];
   trips?: Row[];
   events?: Row[];
   event_sessions?: Row[];
@@ -134,6 +138,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     artists,
     basicAffiliations,
     groupMemberships,
+    artistCollections,
+    artistCollectionArtists,
     trips,
     events,
     eventSessions,
@@ -157,6 +163,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     db.rawDb.getAllAsync<Row>('SELECT * FROM artists'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_basic_affiliations'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_group_memberships'),
+    db.rawDb.getAllAsync<Row>('SELECT * FROM artist_collections'),
+    db.rawDb.getAllAsync<Row>('SELECT * FROM artist_collection_artists'),
     db.trips.findAll(),
     db.rawDb.getAllAsync<Row>('SELECT * FROM events'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM event_sessions'),
@@ -183,6 +191,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     artists,
     artist_basic_affiliations: basicAffiliations,
     artist_group_memberships: groupMemberships,
+    artist_collections: artistCollections,
+    artist_collection_artists: artistCollectionArtists,
     trips,
     events,
     event_sessions: eventSessions,
@@ -418,6 +428,8 @@ export function buildRestoredBackupData(
     // legacy parent_id projections as basic affiliations.
     artist_basic_affiliations: data.artist_basic_affiliations,
     artist_group_memberships: data.artist_group_memberships ?? [],
+    artist_collections: data.artist_collections ?? [],
+    artist_collection_artists: data.artist_collection_artists ?? [],
     trips: data.trips ?? [],
     events: data.events ?? [],
     event_sessions: data.event_sessions ?? [],
@@ -479,6 +491,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
     artists = [],
     artist_basic_affiliations,
     artist_group_memberships = [],
+    artist_collections = [],
+    artist_collection_artists = [],
     trips = [],
     events = [],
     event_sessions = [],
@@ -550,6 +564,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
         DELETE FROM event_timetable_entries;
         DELETE FROM event_sessions;
         DELETE FROM event_artists;
+        DELETE FROM artist_collection_artists;
+        DELETE FROM artist_collections;
         DELETE FROM artist_group_memberships;
         DELETE FROM artist_basic_affiliations;
         DELETE FROM photos;
@@ -604,6 +620,16 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
             String(relation.updated_at ?? relation.created_at),
           ],
         );
+      }
+      for (const collection of artist_collections) {
+        await db.rawDb.runAsync(
+          'INSERT INTO artist_collections (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+          [collection.id, collection.name, collection.created_at, collection.updated_at]);
+      }
+      for (const entry of artist_collection_artists) {
+        await db.rawDb.runAsync(
+          'INSERT INTO artist_collection_artists (collection_id, artist_id) VALUES (?, ?)',
+          [entry.collection_id, entry.artist_id]);
       }
       for (const membership of artist_group_memberships) {
         await db.rawDb.runAsync(
@@ -1049,6 +1075,7 @@ export function normalizeImportPayload(parsed: unknown): VersionedImportPayload 
       break;
     case 9:
     case 10:
+    case 11:
       normalized = {
         version: candidate.version,
         data: candidate.data as ImportDataShape,

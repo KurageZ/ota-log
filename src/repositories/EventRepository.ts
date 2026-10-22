@@ -28,6 +28,7 @@ export interface EventFilter {
   artistIds?: string[];
   year?: number;
   month?: number;
+  dateBasis?: 'first';
   startDate?: string;
   endDate?: string;
   /** 仅保留评分 >= 该值的活动（1-5，仅 completed 会有评分） */
@@ -855,7 +856,10 @@ export class EventRepository {
         ? `${filter.year}-12-31`
         : `${filter.year}-${String(month).padStart(2, '0')}-${String(new Date(filter.year, month, 0).getDate()).padStart(2, '0')}`;
     }
-    if (rangeStart && rangeEnd) {
+    if (rangeStart && rangeEnd && filter.dateBasis === 'first') {
+      conditions.push('e.id IN (SELECT id FROM event_first_summaries WHERE event_date BETWEEN ? AND ?)');
+      params.push(rangeStart, rangeEnd);
+    } else if (rangeStart && rangeEnd) {
       conditions.push(`EXISTS (
         SELECT 1 FROM event_sessions period_session
         WHERE period_session.event_id = e.id

@@ -1,3 +1,4 @@
+import { ARTIST_COLLECTION_SCHEMA_STATEMENTS } from './artistCollectionSchema';
 import { CHEKI_V2_SCHEMA_STATEMENTS } from './chekiV2Schema';
 import {
   ACTIVITY_V2_SCHEMA_STATEMENTS,
@@ -15,6 +16,7 @@ export const SCHEMA_STATEMENTS = [
   createArtistsTableSql(),
 
   ...ARTIST_RELATIONSHIP_SCHEMA_STATEMENTS,
+  ...ARTIST_COLLECTION_SCHEMA_STATEMENTS,
 
   `CREATE TABLE IF NOT EXISTS trips (
     id          TEXT PRIMARY KEY,
