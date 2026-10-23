@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  InteractionManager,
   Keyboard,
   Platform,
   Text,
@@ -14,7 +13,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { getChekiCropModule, type CropImage } from '../../modules/cheki-crop/src/ChekiCropModule';
-import { Stack, router, useNavigation } from 'expo-router';
+import { Stack, router, usePreventRemove } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -71,7 +70,7 @@ function waitForNextFrame(): Promise<void> {
 
 function waitForInteractionsToFinish(): Promise<void> {
   return new Promise((resolve) => {
-    InteractionManager.runAfterInteractions(() => setTimeout(resolve, 0));
+    requestIdleCallback(() => setTimeout(resolve, 0));
   });
 }
 
@@ -110,13 +109,12 @@ export function ChekiRecordForm({
   focusImages = false,
 }: ChekiRecordFormProps) {
   const db = useDB();
-  const navigation = useNavigation();
   const { colors, isDark } = useAppTheme();
   const { width: screenWidth } = useWindowDimensions();
   const scrollRef = useRef<KeyboardAwareScrollView>(null);
   const pendingImportedPhotoUrisRef = useRef(new Set<string>());
   const initialSnapshotRef = useRef('');
-  const allowNavigationRef = useRef(false);
+  const [allowNavigation, setAllowNavigation] = useState(false);
   const priceTouchedRef = useRef(false);
   const priceEditedRef = useRef(false);
   const lastPriceRequestRef = useRef(0);
@@ -261,9 +259,25 @@ export function ChekiRecordForm({
     void cleanupPendingImportedPhotos();
   }, [cleanupPendingImportedPhotos]);
 
+  const disablePrevention = usePreventRemove(isDirty && !allowNavigation, ({ repeat }) => {
+    Alert.alert('放弃本次修改？', '尚未保存的内容将会丢失。', [
+      { text: '继续编辑', style: 'cancel' },
+      {
+        text: '放弃',
+        style: 'destructive',
+        onPress: () => {
+          setAllowNavigation(true);
+          void cleanupPendingImportedPhotos();
+          repeat();
+        },
+      },
+    ]);
+  });
+
   const leaveForm = useCallback(() => {
     const leave = () => {
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       void cleanupPendingImportedPhotos();
       router.back();
     };
@@ -275,24 +289,7 @@ export function ChekiRecordForm({
       { text: '继续编辑', style: 'cancel' },
       { text: '放弃', style: 'destructive', onPress: leave },
     ]);
-  }, [cleanupPendingImportedPhotos, isDirty]);
-
-  useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (!isDirty || allowNavigationRef.current) return;
-    event.preventDefault();
-    Alert.alert('放弃本次修改？', '尚未保存的内容将会丢失。', [
-      { text: '继续编辑', style: 'cancel' },
-      {
-        text: '放弃',
-        style: 'destructive',
-        onPress: () => {
-          allowNavigationRef.current = true;
-          void cleanupPendingImportedPhotos();
-          navigation.dispatch(event.data.action);
-        },
-      },
-    ]);
-  }), [cleanupPendingImportedPhotos, isDirty, navigation]);
+  }, [cleanupPendingImportedPhotos, disablePrevention, isDirty]);
 
   const importPhotos = useCallback(async (assets: CropImage[]) => {
     if (assets.length === 0) return;
@@ -591,7 +588,8 @@ export function ChekiRecordForm({
           items: newItems,
         });
         pendingImportedPhotoUrisRef.current.clear();
-        allowNavigationRef.current = true;
+        setAllowNavigation(true);
+        disablePrevention();
         router.replace(`/cheki/records/${created.id}`);
       } else if (recordId) {
         await db.chekiRecords.updateRecordWithItemChanges(
@@ -608,7 +606,8 @@ export function ChekiRecordForm({
           },
         );
         pendingImportedPhotoUrisRef.current.clear();
-        allowNavigationRef.current = true;
+        setAllowNavigation(true);
+        disablePrevention();
         router.back();
       }
       hapticSaveSuccess();

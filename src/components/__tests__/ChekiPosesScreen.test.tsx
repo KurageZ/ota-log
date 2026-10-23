@@ -150,7 +150,7 @@ test.each([false, true])('blocks leaving during import and releases after settle
   await act(async () => { menu('添加图片').props.onPress(); });
   expect(guard()[0]).toBe(true);
   expect(selectionAction().disabled).toBe(true);
-  act(() => guard()[1]({ data: { action: { type: 'GO_BACK' } } }));
+  act(() => guard()[1]!({ data: { action: { type: 'GO_BACK' } }, repeat: jest.fn() }));
   expect(alert).toHaveBeenCalledWith('正在处理图片', '请等待处理完成后再返回。');
   await act(async () => {
     if (failure) rejectImport(new Error('save failed'));

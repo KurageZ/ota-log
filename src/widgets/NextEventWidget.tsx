@@ -94,7 +94,8 @@ const NextEventWidgetView = (props: NextEventWidgetProps, environment: WidgetEnv
                   resizable(),
                   aspectRatio({ contentMode: 'fit' }),
                   cornerRadius(12),
-                  frame({ width: 96, minHeight: 0, maxHeight: Infinity, alignment: 'leading' }),
+                  frame({ width: 96 }),
+                  frame({ minHeight: 0, maxHeight: Infinity, alignment: 'leading' }),
                   widgetAccentedRenderingMode('fullColor'),
                 ]}
               />

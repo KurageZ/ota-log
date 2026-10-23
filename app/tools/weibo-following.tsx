@@ -580,7 +580,7 @@ export default function WeiboFollowingScreen() {
                 该用户可能没有公开关注列表，或微博限制了可查询范围。
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           users.length > 0 ? (
@@ -621,7 +621,7 @@ export default function WeiboFollowingScreen() {
                 {loadingMore ? '正在加载更多' : hasMore ? '继续下滑加载更多' : '加载完成'}
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         onScrollBeginDrag={() => {
           canLoadMoreRef.current = true;

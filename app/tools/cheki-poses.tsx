@@ -166,7 +166,7 @@ export default function ChekiPosesScreen() {
             <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>收集你的拍切灵感</Text>
             <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>点击「添加图片」，保存喜欢的姿势作为参考。</Text>
           </DashboardContainer>
-        ) : null}
+        ) : undefined}
         renderItem={({ item: row, index }) => {
           const fittedHeight = (contentWidth - (row.length - 1) * GAP) / row.reduce((sum, pose) => sum + pose.width / pose.height, 0);
           const height = index === rows.length - 1 ? Math.min(TARGET_HEIGHT, fittedHeight) : fittedHeight;

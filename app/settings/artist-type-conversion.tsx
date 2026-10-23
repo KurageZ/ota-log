@@ -657,7 +657,7 @@ export default function ArtistTypeConversionScreen() {
                 ? '没有未设置类型的艺人，可返回艺人管理继续整理'
                 : '没有找到匹配的关系或艺人'}
             </Text>
-          ) : null}
+          ) : undefined}
           renderItem={renderGroup}
         />
       )}

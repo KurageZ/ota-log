@@ -1328,13 +1328,13 @@ export function ArtistDetailScreen({
             </ReadingContainer>
           ) : null}
         </View>}
-        ListFooterComponent={activeTab === 'cheki' ? (artistChekiItems.length === 0 ? renderChekiEmptyState() : null) : (events.length === 0 ? (
+        ListFooterComponent={activeTab === 'cheki' ? (artistChekiItems.length === 0 ? renderChekiEmptyState() : undefined) : (events.length === 0 ? (
           <View style={{ paddingHorizontal: 16 }}>
             <EmptyState icon="music" message="还没有记录的活动" borderless={hasBackground}
               bgColor={hasBackground ? cardBg : undefined}
               textColor={hasBackground ? backdropEmptyTextColor : undefined} />
           </View>
-        ) : null)}
+        ) : undefined)}
         initialNumToRender={6}
         maxToRenderPerBatch={4}
         windowSize={5}

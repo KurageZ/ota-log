@@ -1,3 +1,4 @@
+import type { ViewInstance, ImageInstance } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler, View, Text, FlatList, TouchableOpacity, Alert, Image, useWindowDimensions, ScrollView, ActivityIndicator, Platform, type LayoutChangeEvent,
@@ -134,8 +135,8 @@ function ChekiThumbnailButton({
   displayMode: 'portrait' | 'original';
 }) {
   const reducedMotion = useReducedMotionEnabled();
-  const thumbnailRef = useRef<View>(null);
-  const thumbnailImageRef = useRef<Image>(null);
+  const thumbnailRef = useRef<ViewInstance>(null);
+  const thumbnailImageRef = useRef<ImageInstance>(null);
   const cancelPendingMeasurementRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => {

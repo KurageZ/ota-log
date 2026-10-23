@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useAppTheme } from '../theme/appTheme';
 import { createNativeTabIcon } from './native-tab-icon';
 

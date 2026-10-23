@@ -1,3 +1,4 @@
+import type { ViewInstance } from 'react-native';
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, Pressable, Alert,
@@ -463,7 +464,7 @@ export function EventDetailScreen({
   const [sharePosterUri, setSharePosterUri] = useState<string | null>(null);
   const [sharePreviewBusy, setSharePreviewBusy] = useState<'saving' | 'sharing' | null>(null);
   const [sharePosterSaved, setSharePosterSaved] = useState(false);
-  const statusPillRef = useRef<View | null>(null);
+  const statusPillRef = useRef<ViewInstance | null>(null);
   const copyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sharePosterUriRef = useRef<string | null>(null);
   const suppressNextLinkPressRef = useRef(false);

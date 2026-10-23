@@ -1,3 +1,4 @@
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { FlatList, ImageBackground, Text, View } from 'react-native';
@@ -17,7 +18,9 @@ jest.mock('react-native-reanimated', () => {
     },
     Extrapolation: { CLAMP: 'clamp' },
     interpolate: () => 0,
+    isSharedValue: (value: unknown) => typeof value === 'object' && value !== null && 'value' in value,
     runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+    useComposedEventHandler: () => undefined,
     useAnimatedReaction: () => undefined,
     useAnimatedScrollHandler: (callback: unknown) => callback,
     useAnimatedStyle: (factory: () => object) => factory(),
@@ -226,7 +229,7 @@ describe('ArtistDetailScreen background layout', () => {
     const artist = await mockDb.artists.findById();
     mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: background ? artist.background_uri : null });
     mockDb.artistCollections.findByArtistId.mockResolvedValue([{ id: 'tag-1', name: '喜欢的艺人' }]);
-    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    await act(async () => { renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>); });
     const pill = renderer.root.findAllByProps({ accessibilityLabel: '查看标签喜欢的艺人' })[0];
     const material = pill.findAllByType(View).find((node) => node.props.style?.backgroundColor === surface);
     expect(material).toBeDefined();
@@ -238,7 +241,7 @@ describe('ArtistDetailScreen background layout', () => {
 
   test('keeps the list mounted while refreshing on return and applies updated events', async () => {
     await act(async () => {
-      renderer = create(<ArtistDetailScreen />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>);
     });
     const list = renderer.root.findByType(FlatList);
     let resolveEvents!: (events: object[]) => void;
@@ -290,7 +293,7 @@ describe('ArtistDetailScreen background layout', () => {
 
   test('keeps the backdrop fixed and presents more attributes in a bottom sheet', async () => {
     await act(async () => {
-      renderer = create(<ArtistDetailScreen />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>);
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -411,7 +414,7 @@ describe('ArtistDetailScreen background layout', () => {
 
   test.each([false, true])('pins below the navigation bar without replacing the control (embedded: %s)', async (embedded) => {
     await act(async () => {
-      renderer = create(<ArtistDetailScreen embedded={embedded} />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen embedded={embedded} /></GestureHandlerRootView>);
     });
     const list = renderer.root.findByType(FlatList);
     const tabs = () => renderer.root.findAllByType(View).find((node) => node.props.testID === 'artist-section-tabs')!;
@@ -443,7 +446,7 @@ describe('ArtistDetailScreen background layout', () => {
       mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: null });
     }
     await act(async () => {
-      renderer = create(<ArtistDetailScreen />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>);
     });
     const list = renderer.root.findByType(FlatList);
     const control = renderer.root.findAll((node) =>
@@ -471,7 +474,7 @@ describe('ArtistDetailScreen background layout', () => {
     mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: null });
     const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
     try {
-      await act(async () => { renderer = create(<ArtistDetailScreen />); });
+      await act(async () => { renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>); });
       const list = renderer.root.findByType(FlatList);
       expect(list.props.contentInsetAdjustmentBehavior).toBe('automatic');
       const control = renderer.root.findAll((node) =>
@@ -498,7 +501,7 @@ describe('ArtistDetailScreen background layout', () => {
   test('restores each tab content offset while keeping the shared controls pinned', async () => {
     const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
     try {
-      await act(async () => { renderer = create(<ArtistDetailScreen />); });
+      await act(async () => { renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>); });
       const list = renderer.root.findByType(FlatList);
       const control = renderer.root.findAll((node) =>
         node.props.testID === 'artist-section-segmented-control'
@@ -589,7 +592,7 @@ describe('ArtistDetailScreen background layout', () => {
     ]);
 
     await act(async () => {
-      renderer = create(<ArtistDetailScreen />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>);
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -657,7 +660,7 @@ describe('ArtistDetailScreen background layout', () => {
     ]);
 
     await act(async () => {
-      renderer = create(<ArtistDetailScreen />);
+      renderer = create(<GestureHandlerRootView><ArtistDetailScreen /></GestureHandlerRootView>);
       await Promise.resolve();
       await Promise.resolve();
     });

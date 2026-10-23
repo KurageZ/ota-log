@@ -2,7 +2,6 @@ import { fetchAnnouncementText, isAnnouncementUrl } from '../../src/utils/announ
 import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, Alert,
-  InteractionManager,
 } from 'react-native';
 import { BottomSheetModalProvider, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -391,7 +390,7 @@ export default function NewEventScreen() {
   const [pendingMatchedIds, setPendingMatchedIds] = useState<string[]>([]);
   const [pendingFields, setPendingFields] = useState<EventFormPrefill | null>(null);
   const [pendingPrefillWarning, setPendingPrefillWarning] = useState<string | null>(null);
-  const confirmVisibilityTaskRef = useRef<ReturnType<typeof InteractionManager.runAfterInteractions> | null>(null);
+  const confirmVisibilityTaskRef = useRef<ReturnType<typeof requestIdleCallback> | null>(null);
   const confirmInteractionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -422,7 +421,7 @@ export default function NewEventScreen() {
     activeRef.current = true;
     return () => {
       activeRef.current = false;
-      confirmVisibilityTaskRef.current?.cancel();
+      if (confirmVisibilityTaskRef.current !== null) cancelIdleCallback(confirmVisibilityTaskRef.current);
       if (confirmInteractionTimerRef.current) {
         clearTimeout(confirmInteractionTimerRef.current);
       }
@@ -448,7 +447,7 @@ export default function NewEventScreen() {
   const closeParseModal = () => {
     if (!activeRef.current) return;
     activeRef.current = false;
-    confirmVisibilityTaskRef.current?.cancel();
+    if (confirmVisibilityTaskRef.current !== null) cancelIdleCallback(confirmVisibilityTaskRef.current);
     if (confirmInteractionTimerRef.current) clearTimeout(confirmInteractionTimerRef.current);
     router.back();
   };
@@ -504,12 +503,12 @@ export default function NewEventScreen() {
       setPendingPrefillWarning(prefillWarning);
       setArtistCandidates(confirmationCandidates);
       setArtistConfirmInteractive(false);
-      confirmVisibilityTaskRef.current?.cancel();
+      if (confirmVisibilityTaskRef.current !== null) cancelIdleCallback(confirmVisibilityTaskRef.current);
       if (confirmInteractionTimerRef.current) {
         clearTimeout(confirmInteractionTimerRef.current);
         confirmInteractionTimerRef.current = null;
       }
-      confirmVisibilityTaskRef.current = InteractionManager.runAfterInteractions(() => {
+      confirmVisibilityTaskRef.current = requestIdleCallback(() => {
         confirmVisibilityTaskRef.current = null;
         setArtistConfirmVisible(true);
         confirmInteractionTimerRef.current = setTimeout(() => {

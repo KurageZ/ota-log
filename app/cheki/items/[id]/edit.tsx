@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { Stack, router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../../src/components/AppIcon';
@@ -48,11 +48,10 @@ function sideLabel(side: ChekiImageSide): string {
 export default function EditChekiItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useDB();
-  const navigation = useNavigation();
   const { colors } = useAppTheme();
   const pendingImportedUrisRef = useRef(new Set<string>());
   const initialSnapshotRef = useRef('');
-  const allowNavigationRef = useRef(false);
+  const [allowNavigation, setAllowNavigation] = useState(false);
 
   const [item, setItem] = useState<ChekiItemWithImages | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,9 +126,25 @@ export default function EditChekiItemScreen() {
     : /^\d+$/.test(unitPrice) ? Number(unitPrice) : null;
   const unitPriceValid = parsedUnitPrice != null && Number.isSafeInteger(parsedUnitPrice);
 
+  const disablePrevention = usePreventRemove(isDirty && !allowNavigation, ({ repeat }) => {
+    Alert.alert('放弃本次修改？', '尚未保存的内容将会丢失。', [
+      { text: '继续编辑', style: 'cancel' },
+      {
+        text: '放弃',
+        style: 'destructive',
+        onPress: () => {
+          setAllowNavigation(true);
+          void cleanupPendingImports();
+          repeat();
+        },
+      },
+    ]);
+  });
+
   const leave = useCallback(() => {
     const performLeave = () => {
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       void cleanupPendingImports();
       router.back();
     };
@@ -141,24 +156,7 @@ export default function EditChekiItemScreen() {
       { text: '继续编辑', style: 'cancel' },
       { text: '放弃', style: 'destructive', onPress: performLeave },
     ]);
-  }, [cleanupPendingImports, isDirty]);
-
-  useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (!isDirty || allowNavigationRef.current) return;
-    event.preventDefault();
-    Alert.alert('放弃本次修改？', '尚未保存的内容将会丢失。', [
-      { text: '继续编辑', style: 'cancel' },
-      {
-        text: '放弃',
-        style: 'destructive',
-        onPress: () => {
-          allowNavigationRef.current = true;
-          void cleanupPendingImports();
-          navigation.dispatch(event.data.action);
-        },
-      },
-    ]);
-  }), [cleanupPendingImports, isDirty, navigation]);
+  }, [cleanupPendingImports, disablePrevention, isDirty]);
 
   const importImage = useCallback(async (
     side: ChekiImageSide,
@@ -258,7 +256,8 @@ export default function EditChekiItemScreen() {
         if (uri) pendingImportedUrisRef.current.delete(uri);
       }
       hapticSaveSuccess();
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       router.back();
     } catch {
       showSaveFailedAlert();
@@ -282,7 +281,8 @@ export default function EditChekiItemScreen() {
               const record = await db.chekiRecords.findRecordById(item.record_id);
               await db.chekiRecords.deleteItem(item.id);
               hapticDeleteSuccess();
-              allowNavigationRef.current = true;
+              setAllowNavigation(true);
+              disablePrevention();
               await cleanupPendingImports();
               router.replace(record?.quantity === 1 ? '/cheki' : `/cheki/records/${item.record_id}`);
             } catch {

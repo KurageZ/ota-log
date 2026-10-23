@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, InteractionManager, TextInput } from 'react-native';
+import { Alert, TextInput } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { router } from 'expo-router';
 import Clipboard from '@react-native-clipboard/clipboard';
@@ -62,9 +62,9 @@ describe('announcement sheet flow', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
-    jest.spyOn(InteractionManager, 'runAfterInteractions').mockImplementation((callback: any) => {
+    jest.spyOn(global, 'requestIdleCallback').mockImplementation((callback: any) => {
       callback();
-      return { then: jest.fn(), done: jest.fn(), cancel: jest.fn() };
+      return 0;
     });
     await act(async () => { renderer = create(<EventCompose />); });
   });

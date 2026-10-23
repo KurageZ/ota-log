@@ -46,6 +46,7 @@ jest.mock('expo-router', () => {
       Screen: (props: object) => ReactModule.createElement('StackScreen', props),
     },
     router: { back: jest.fn(), push: jest.fn() },
+    usePreventRemove: jest.fn(() => jest.fn()),
     useNavigation: () => ({ addListener: jest.fn(() => jest.fn()), dispatch: jest.fn() }),
     useLocalSearchParams: () => ({ slot: '1' }),
     useFocusEffect: (callback: () => void | (() => void)) => {

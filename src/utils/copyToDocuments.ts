@@ -96,7 +96,7 @@ async function getImageHeaderSize(uri: string): Promise<{ width: number; height:
   let handle: ReturnType<File['open']> | null = null;
   try {
     handle = file.open();
-    const bytes = handle.readBytes(Math.min(file.size || IMAGE_HEADER_READ_BYTES, IMAGE_HEADER_READ_BYTES));
+    const bytes = await handle.readBytes(Math.min(file.size || IMAGE_HEADER_READ_BYTES, IMAGE_HEADER_READ_BYTES));
     return readJpegSize(bytes) ?? readPngSize(bytes);
   } catch {
     return null;

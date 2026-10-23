@@ -6,7 +6,7 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 
-jest.mock('expo-router/unstable-native-tabs', () => {
+jest.mock('expo-router/native-tabs', () => {
   const React = require('react');
   const NativeTabs = ({ children, ...props }: { children?: React.ReactNode }) =>
     React.createElement('NativeTabs', props, children);

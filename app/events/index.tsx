@@ -445,7 +445,7 @@ export default function EventsIndexScreen() {
                   <Text style={{ fontSize: 13, color: colors.textMuted }}>新建活动后会出现在这里</Text>
                 </View>
               )
-            ) : null}
+            ) : undefined}
           />
         </ReadingContainer>
         {isWide ? (

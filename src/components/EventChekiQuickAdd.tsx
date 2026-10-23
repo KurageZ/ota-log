@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Stack, router, useNavigation } from 'expo-router';
+import { Stack, router, usePreventRemove } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useDB } from '../context/DBContext';
@@ -31,7 +31,6 @@ function parseNonNegativeInteger(raw: string): number | null {
 
 export function EventChekiQuickAdd({ eventId }: { eventId: string }) {
   const db = useDB();
-  const navigation = useNavigation();
   const { colors, isDark } = useAppTheme();
   const [event, setEvent] = useState<Event | null>(null);
   const [artists, setArtists] = useState<Artist[]>([]);
@@ -47,7 +46,7 @@ export function EventChekiQuickAdd({ eventId }: { eventId: string }) {
   const [priceLoading, setPriceLoading] = useState(false);
   const touchedPrices = useRef(new Set<string>());
   const savingRef = useRef(false);
-  const allowNavigationRef = useRef(false);
+  const [allowNavigation, setAllowNavigation] = useState(false);
   const initialSnapshotRef = useRef('');
 
   const load = useCallback(async () => {
@@ -89,19 +88,16 @@ export function EventChekiQuickAdd({ eventId }: { eventId: string }) {
   useEffect(() => { void load(); }, [load]);
 
   const isDirty = initialSnapshotRef.current !== '' && initialSnapshotRef.current !== JSON.stringify([date, rows]);
-  useEffect(() => navigation.addListener('beforeRemove', (action) => {
-    if (allowNavigationRef.current) return;
-    if (savingRef.current) { action.preventDefault(); return; }
-    if (!isDirty) return;
-    action.preventDefault();
+  const disablePrevention = usePreventRemove((isDirty || saving) && !allowNavigation, ({ repeat }) => {
+    if (savingRef.current) return;
     Alert.alert('放弃本次添加？', '尚未保存的内容将会丢失。', [
       { text: '继续编辑', style: 'cancel' },
       { text: '放弃', style: 'destructive', onPress: () => {
-        allowNavigationRef.current = true;
-        navigation.dispatch(action.data.action);
+        setAllowNavigation(true);
+        repeat();
       } },
     ]);
-  }), [isDirty, navigation]);
+  });
 
   const sortedRows = useMemo(() => {
     const rowById = new Map(rows.map((row) => [row.artist.id, row]));
@@ -146,7 +142,8 @@ export function EventChekiQuickAdd({ eventId }: { eventId: string }) {
       await db.chekiRecords.createRecords(selectedRows.map((row) => ({
         event_id: eventId, artist_id: row.artist.id, date, quantity: row.count!, unit_price: row.price!,
       })));
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       hapticSaveSuccess();
       router.back();
     } catch (error) {

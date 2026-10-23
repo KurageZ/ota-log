@@ -1,7 +1,7 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../../src/components/AppIcon';
 import { ChekiDatePicker } from '../../../../src/components/ChekiDatePicker';
@@ -43,11 +43,10 @@ export default function ChekiWidgetGroupEditorScreen() {
   const { slot: rawSlot } = useLocalSearchParams<{ slot: string }>();
   const slot = Number(rawSlot) as ChekiWidgetSlot;
   const db = useDB();
-  const navigation = useNavigation();
   const { colors, isDark } = useAppTheme();
   const initialSnapshotRef = useRef('');
   const initializedSlotRef = useRef<ChekiWidgetSlot | null>(null);
-  const allowNavigationRef = useRef(false);
+  const [allowNavigation, setAllowNavigation] = useState(false);
 
   const [draft, setDraft] = useState<ChekiWidgetGroupDraft | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -161,9 +160,21 @@ export default function ChekiWidgetGroupEditorScreen() {
   }, []);
 
   const isDirty = draft !== null && initialSnapshotRef.current !== JSON.stringify(draft);
+  const disablePrevention = usePreventRemove(isDirty && !allowNavigation, ({ repeat }) => {
+    Alert.alert('放弃本次修改？', '尚未保存的分组设置将会丢失。', [
+      { text: '继续编辑', style: 'cancel' },
+      { text: '放弃', style: 'destructive', onPress: () => {
+        setAllowNavigation(true);
+        clearChekiWidgetGroupDraft(slot);
+        repeat();
+      } },
+    ]);
+  });
+
   const leave = useCallback(() => {
     const performLeave = () => {
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       clearChekiWidgetGroupDraft(slot);
       router.back();
     };
@@ -172,20 +183,7 @@ export default function ChekiWidgetGroupEditorScreen() {
       { text: '继续编辑', style: 'cancel' },
       { text: '放弃', style: 'destructive', onPress: performLeave },
     ]);
-  }, [isDirty, slot]);
-
-  useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (!isDirty || allowNavigationRef.current) return;
-    event.preventDefault();
-    Alert.alert('放弃本次修改？', '尚未保存的分组设置将会丢失。', [
-      { text: '继续编辑', style: 'cancel' },
-      { text: '放弃', style: 'destructive', onPress: () => {
-        allowNavigationRef.current = true;
-        clearChekiWidgetGroupDraft(slot);
-        navigation.dispatch(event.data.action);
-      } },
-    ]);
-  }), [isDirty, navigation, slot]);
+  }, [disablePrevention, isDirty, slot]);
 
   const save = async () => {
     const latestDraft = getChekiWidgetGroupDraft(slot) ?? draft;
@@ -193,7 +191,8 @@ export default function ChekiWidgetGroupEditorScreen() {
     try {
       setSaving(true);
       await db.chekiWidgetGroups.save(slot, { name: latestDraft.name, source: latestDraft.source });
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       clearChekiWidgetGroupDraft(slot);
       router.back();
     } catch (error) {
@@ -207,7 +206,8 @@ export default function ChekiWidgetGroupEditorScreen() {
     { text: '取消', style: 'cancel' },
     { text: '重置', style: 'destructive', onPress: async () => {
       await db.chekiWidgetGroups.reset(slot);
-      allowNavigationRef.current = true;
+      setAllowNavigation(true);
+      disablePrevention();
       clearChekiWidgetGroupDraft(slot);
       router.back();
     } },

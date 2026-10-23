@@ -16,12 +16,12 @@ describe('ChekiGridThumbnail landscape rotation', () => {
 
   afterEach(() => {
     act(() => renderer?.unmount());
-    Image.getSize = originalGetSize;
+    jest.restoreAllMocks();
     jest.clearAllMocks();
   });
 
   test('swaps the image frame and reports a clockwise rotation after resolving a landscape image', async () => {
-    Image.getSize = jest.fn(() => Promise.resolve({ width: 1080, height: 720 })) as typeof Image.getSize;
+    jest.spyOn(Image, 'getSize').mockImplementation(() => Promise.resolve({ width: 1080, height: 720 }));
     const onRotationChange = jest.fn();
 
     await act(async () => {
@@ -52,7 +52,7 @@ describe('ChekiGridThumbnail landscape rotation', () => {
   });
 
   test('keeps the original image direction when reading its size fails', async () => {
-    Image.getSize = jest.fn(() => Promise.reject(new Error('unavailable'))) as typeof Image.getSize;
+    jest.spyOn(Image, 'getSize').mockImplementation(() => Promise.reject(new Error('unavailable')));
     const onRotationChange = jest.fn();
 
     await act(async () => {
@@ -83,7 +83,7 @@ describe('ChekiGridThumbnail landscape rotation', () => {
   });
 
   test.each(['#ffffff', '#202020'])('renders five-inch portrait horizontally on %s and resets in square mode', (card) => {
-    Image.getSize = jest.fn(originalGetSize) as unknown as typeof Image.getSize;
+    jest.spyOn(Image, 'getSize').mockImplementation(originalGetSize);
     const onRotationChange = jest.fn();
     const props = {
       uri: 'file:///five-inch-portrait.jpg',
@@ -115,7 +115,7 @@ describe('ChekiGridThumbnail landscape rotation', () => {
   });
 
   test('does not resolve or rotate images in the square grid', () => {
-    Image.getSize = jest.fn(originalGetSize) as unknown as typeof Image.getSize;
+    jest.spyOn(Image, 'getSize').mockImplementation(originalGetSize);
 
     act(() => {
       renderer = create(

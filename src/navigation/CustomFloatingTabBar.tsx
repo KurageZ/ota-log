@@ -132,7 +132,7 @@ function FloatingTabBarItem({
   );
 }
 
-export function CustomFloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function CustomFloatingTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors, isDark } = useAppTheme();
   const { width: screenWidth } = useWindowDimensions();
   const { barHeight, bottomOffset, safeBottom } = useFloatingTabBarSpacing();
@@ -291,19 +291,19 @@ export function CustomFloatingTabBar({ state, descriptors, navigation }: BottomT
           const accessibilityLabel = options.tabBarAccessibilityLabel ?? label;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
 
             if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            emitter.emit({
               type: 'tabLongPress',
               target: route.key,
             });

@@ -1,5 +1,5 @@
 import { Lucide } from '@react-native-vector-icons/lucide';
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { getAppIconGlyph, type AppIconName } from '../components/AppIcon';
 
 export function createNativeTabIcon(name: AppIconName) {

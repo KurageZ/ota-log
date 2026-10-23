@@ -1,3 +1,4 @@
+import type { ScrollViewInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -489,7 +490,7 @@ function OnboardingGuideOverlay({
 }) {
   const { colors, isDark, isHydrated } = useAppTheme();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isChecking, setIsChecking] = useState(true);
   const [isAutoVisible, setIsAutoVisible] = useState(false);

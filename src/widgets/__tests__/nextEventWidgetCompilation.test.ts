@@ -227,7 +227,8 @@ describe('NextEventWidget compilation and layout', () => {
         { name: 'resizable', args: [] },
         { name: 'aspectRatio', args: [{ contentMode: 'fit' }] },
         { name: 'cornerRadius', args: [12] },
-        { name: 'frame', args: [{ width: 96, minHeight: 0, maxHeight: Infinity, alignment: 'leading' }] },
+        { name: 'frame', args: [{ width: 96 }] },
+        { name: 'frame', args: [{ minHeight: 0, maxHeight: Infinity, alignment: 'leading' }] },
         { name: 'widgetAccentedRenderingMode', args: ['fullColor'] },
       ]);
     }

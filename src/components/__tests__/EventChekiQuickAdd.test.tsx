@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { TextInput, TouchableOpacity } from 'react-native';
-import { router } from 'expo-router';
+import { Alert, TextInput, TouchableOpacity } from 'react-native';
+import { router, usePreventRemove } from 'expo-router';
 import { EventChekiQuickAdd } from '../EventChekiQuickAdd';
 import { showSaveFailedAlert } from '../../utils/failureAlert';
 
@@ -16,8 +16,7 @@ const mockDb = {
   userConfig: { getConfig: jest.fn() },
   chekiRecords: { findLatestUnitPriceByArtistId: jest.fn(), createRecords: jest.fn() },
 };
-const mockNavigation = { addListener: jest.fn(() => jest.fn()), dispatch: jest.fn() };
-jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, router: { back: jest.fn() }, useNavigation: () => mockNavigation }));
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, router: { back: jest.fn() }, usePreventRemove: jest.fn(() => jest.fn()) }));
 jest.mock('../../context/DBContext', () => ({ useDB: () => mockDb }));
 jest.mock('../../theme/appTheme', () => ({ useAppTheme: () => ({ isDark: false, colors: { text: '#222', screen: '#fff', accent: '#f00' } }) }));
 jest.mock('../AppIcon', () => ({ AppIcon: () => null }));
@@ -58,6 +57,20 @@ describe('EventChekiQuickAdd', () => {
       { artist_id: 'a', event_id: 'event', date: '2026-10-10', quantity: 3, unit_price: 100 },
     ]);
     expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps a dirty draft until discard and repeats the blocked action once', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    act(() => input('A数量').props.onChangeText('2'));
+    const [blocked, prevent] = jest.mocked(usePreventRemove).mock.calls.at(-1)!;
+    expect(blocked).toBe(true);
+    const repeat = jest.fn();
+    act(() => prevent!({ data: { action: { type: 'GO_BACK' } }, repeat }));
+    expect(repeat).not.toHaveBeenCalled();
+    act(() => alert.mock.calls.at(-1)![2]!.find((button) => button.style === 'destructive')!.onPress!());
+    expect(repeat).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(usePreventRemove).mock.calls.at(-1)![0]).toBe(false);
+    alert.mockRestore();
   });
 
   test('expands performing groups to members on the event date and deduplicates direct performers', async () => {

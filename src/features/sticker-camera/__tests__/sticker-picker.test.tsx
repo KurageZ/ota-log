@@ -22,7 +22,7 @@ describe('StickerPicker', () => {
       renderer?.unmount();
     });
     renderer = undefined;
-    Image.getSize = originalGetSize;
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -41,7 +41,7 @@ describe('StickerPicker', () => {
 
   test('uses the portrait fallback when reading an image size does not settle', async () => {
     jest.useFakeTimers();
-    Image.getSize = jest.fn(() => undefined) as unknown as typeof Image.getSize;
+    jest.spyOn(Image, 'getSize').mockImplementation(() => new Promise(() => {}));
     const onConfirm = jest.fn();
 
     await act(async () => {

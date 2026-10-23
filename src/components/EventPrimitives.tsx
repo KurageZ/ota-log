@@ -1,3 +1,4 @@
+import type { ViewInstance } from 'react-native';
 import type { RefObject } from 'react';
 import { Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { type EventStatus } from '../types/models';
@@ -154,7 +155,7 @@ export function EventStatusChip({
   trailingIconVariant?: AppIconVariant;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
-  buttonRef?: RefObject<View | null>;
+  buttonRef?: RefObject<ViewInstance | null>;
   disabled?: boolean;
   tone?: EventPrimitiveTone;
 }) {

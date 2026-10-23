@@ -294,13 +294,13 @@ function drawInfoIcon(
     return paints;
   }
 
-  const pinPath = Skia.Path.Make();
+  const pinPath = Skia.PathBuilder.Make();
   pinPath.moveTo(centerX, y + 31);
   pinPath.cubicTo(centerX - 2, y + 26, centerX - 11, y + 19, centerX - 11, y + 11);
   pinPath.cubicTo(centerX - 11, y + 4, centerX - 6, y, centerX, y);
   pinPath.cubicTo(centerX + 6, y, centerX + 11, y + 4, centerX + 11, y + 11);
   pinPath.cubicTo(centerX + 11, y + 19, centerX + 2, y + 26, centerX, y + 31);
-  canvas.drawPath(pinPath, strokePaint);
+  canvas.drawPath(pinPath.detach(), strokePaint);
   canvas.drawCircle(centerX, y + 11, 3.5, strokePaint);
   return paints;
 }

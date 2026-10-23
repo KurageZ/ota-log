@@ -1,3 +1,4 @@
+import type { ImageInstance } from 'react-native';
 import { useEffect, useMemo, useState, type Ref } from 'react';
 import { Image, View } from 'react-native';
 import type { ChekiSpec } from '../domain/chekiSpec';
@@ -49,7 +50,7 @@ export function ChekiGridThumbnail({
   width: number;
   height: number;
   colors: ThemeColors;
-  imageRef?: Ref<Image>;
+  imageRef?: Ref<ImageInstance>;
   variant: 'portrait' | 'original';
   spec?: ChekiSpec;
   landscapeRotation?: ChekiLandscapeRotation;

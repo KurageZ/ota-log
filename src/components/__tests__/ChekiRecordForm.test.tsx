@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Alert, InteractionManager, Platform, TextInput, TouchableOpacity } from 'react-native';
+import { Alert, Platform, TextInput, TouchableOpacity } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { copyToDocuments } from '../../utils/copyToDocuments';
 import { ChekiRecordForm } from '../ChekiRecordForm';
@@ -37,6 +37,7 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   router: { back: jest.fn(), replace: jest.fn() },
+  usePreventRemove: jest.fn(() => jest.fn()),
   useNavigation: () => mockNavigation,
 }));
 
@@ -124,9 +125,9 @@ describe('ChekiRecordForm', () => {
       callback(0);
       return 0;
     });
-    jest.spyOn(InteractionManager, 'runAfterInteractions').mockImplementation((callback: any) => {
+    jest.spyOn(global, 'requestIdleCallback').mockImplementation((callback: any) => {
       callback();
-      return { then: jest.fn(), done: jest.fn(), cancel: jest.fn() };
+      return 0;
     });
     jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ status: 'granted' } as any);
     jest.mocked(copyToDocuments).mockImplementation(async (uri) => uri.replace('/tmp/', '/documents/'));
@@ -163,9 +164,9 @@ describe('ChekiRecordForm', () => {
       callback(0);
       return 0;
     });
-    jest.spyOn(InteractionManager, 'runAfterInteractions').mockImplementation((callback: any) => {
+    jest.spyOn(global, 'requestIdleCallback').mockImplementation((callback: any) => {
       callback();
-      return { then: jest.fn(), done: jest.fn(), cancel: jest.fn() };
+      return 0;
     });
     jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ status: 'granted' } as any);
     jest.mocked(copyToDocuments).mockImplementation(async (uri) => uri.replace('/tmp/', '/documents/'));

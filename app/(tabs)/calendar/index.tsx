@@ -1,3 +1,4 @@
+import type { ScrollViewInstance } from 'react-native';
 import { DEFAULT_CHEKI_SPEC, fitChekiSpec } from '../../../src/domain/chekiSpec';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -269,7 +270,7 @@ export default function CalendarScreen() {
   const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
   const [detailPaneWidth, setDetailPaneWidth] = useState(0);
   const [monthGridWidth, setMonthGridWidth] = useState(0);
-  const detailPaneScrollRef = useRef<ScrollView>(null);
+  const detailPaneScrollRef = useRef<ScrollViewInstance>(null);
   const monthLoadRequestRef = useRef(0);
   const selectedDayLoadRequestRef = useRef(0);
 
