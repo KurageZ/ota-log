@@ -4,8 +4,9 @@ import { Alert, Text } from 'react-native';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import ChekiPosesScreen from '../../../app/tools/cheki-poses';
 import { MenuItem } from '../SettingsMenu';
-import { BottomSheetAction } from '../BottomSheetDialog';
+import { BottomSheetAction, BottomSheetDialog } from '../BottomSheetDialog';
 import { FullscreenImageViewer } from '../FullscreenImageViewer';
+import { NativeTextToolbar } from '../native-text-toolbar';
 import { addChekiPoses, loadChekiPoses, saveChekiPoses } from '../../utils/chekiPoses';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -22,6 +23,10 @@ jest.mock('react-native/Libraries/Lists/FlatList', () => {
 jest.mock('../../utils/chekiPoses', () => ({ addChekiPoses: jest.fn(), loadChekiPoses: jest.fn(), saveChekiPoses: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: jest.fn() }));
+jest.mock('expo-router', () => ({ Stack: { Screen: () => null } }));
+jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: require('react-native').View }, cubicBezier: () => 'ease-out' }));
+jest.mock('../../utils/useReducedMotionEnabled', () => ({ useReducedMotionEnabled: () => false }));
+jest.mock('../native-text-toolbar', () => ({ NativeTextToolbar: 'NativeTextToolbar' }));
 jest.mock('../AppIcon', () => ({ AppIcon: 'AppIcon' }));
 jest.mock('../FullscreenImageViewer', () => ({ FullscreenImageViewer: 'FullscreenImageViewer' }));
 jest.mock('../SettingsMenu', () => ({ MenuCard: 'MenuCard', MenuItem: 'MenuItem' }));
@@ -38,6 +43,8 @@ let renderer: ReactTestRenderer;
 const menu = (label: string) => renderer.root.findAllByType(MenuItem).find(item => item.props.label === label)!;
 const photos = () => renderer.root.findAll(node => node.props.accessibilityLabel === '姿势参考图' && typeof node.props.onLongPress === 'function' && typeof node.type !== 'string');
 const viewer = () => renderer.root.findByType(FullscreenImageViewer);
+const toolbarActions = () => renderer.root.findByType(NativeTextToolbar).props.right;
+const selectionAction = () => Array.isArray(toolbarActions()) ? toolbarActions()[1] : toolbarActions();
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -52,6 +59,18 @@ test.each([false, true])('supports selection, deletion and theme colors (dark=%s
   mockDark = dark;
   await mount();
   expect(renderer.root.findAllByType(Text).some(text => text.props.style?.color === `${dark ? 'dark' : 'light'}-textSecondary`)).toBe(true);
+  expect(selectionAction().label).toBe('选择');
+  expect(selectionAction().disabled).toBe(false);
+  act(() => selectionAction().onPress());
+  expect(photos().every(photo => photo.props.accessibilityRole === 'checkbox' && !photo.props.accessibilityState.checked)).toBe(true);
+  expect(renderer.root.findAllByType(BottomSheetDialog).find(node => node.props.title === '已选择 0 张')!.props.visible).toBe(false);
+  act(() => toolbarActions()[0].onPress());
+  expect(renderer.root.findAllByType(BottomSheetDialog).find(node => node.props.title === '已选择 0 张')!.props.visible).toBe(true);
+  expect(menu('删除所选图片').props.disabled).toBe(true);
+  act(() => renderer.root.findAllByType(BottomSheetDialog).find(node => node.props.title === '已选择 0 张')!.props.onClose());
+  expect(selectionAction().label).toBe('取消');
+  act(() => selectionAction().onPress());
+  expect(photos().every(photo => photo.props.accessibilityRole === 'button')).toBe(true);
   act(() => photos()[0].props.onLongPress());
   expect(viewer().props.visible).toBe(false);
   act(() => photos()[1].props.onPress());
@@ -97,6 +116,7 @@ test('empty library disables drawing and imports multiple selections', async () 
   jest.mocked(loadChekiPoses).mockResolvedValue([]);
   await mount();
   expect(menu('随机抽选').props.disabled).toBe(true);
+  expect(selectionAction().disabled).toBe(true);
   const assets = [{ uri: 'file:///cache.jpg', width: 50, height: 80 }];
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets });
   jest.mocked(addChekiPoses).mockResolvedValue(poses);
@@ -129,6 +149,7 @@ test.each([false, true])('blocks leaving during import and releases after settle
   }));
   await act(async () => { menu('添加图片').props.onPress(); });
   expect(guard()[0]).toBe(true);
+  expect(selectionAction().disabled).toBe(true);
   act(() => guard()[1]({ data: { action: { type: 'GO_BACK' } } }));
   expect(alert).toHaveBeenCalledWith('正在处理图片', '请等待处理完成后再返回。');
   await act(async () => {
