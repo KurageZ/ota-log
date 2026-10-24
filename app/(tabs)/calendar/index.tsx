@@ -1,3 +1,4 @@
+import { useContentWidth } from '../../../src/utils/contentWidth';
 import type { ScrollViewInstance } from 'react-native';
 import { DEFAULT_CHEKI_SPEC, fitChekiSpec } from '../../../src/domain/chekiSpec';
 import { Stack, router, useFocusEffect } from 'expo-router';
@@ -10,7 +11,6 @@ import {
   Text,
   type TextStyle,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -248,7 +248,7 @@ export default function CalendarScreen() {
     calendarDisplay,
   } = useAppTheme();
   const { contentBottomPadding } = useFloatingTabBarSpacing();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const { mode } = useWindowMode();
   const isIOS = Platform.OS === 'ios';
   const useSplitLayout = shouldUseCalendarSplitLayout(mode, isIOS);

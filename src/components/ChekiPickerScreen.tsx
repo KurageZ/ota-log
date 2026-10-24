@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -209,7 +210,8 @@ export function ChekiPickerScreen({
   const db = useDB();
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const width = useContentWidth();
+  const { height } = useWindowDimensions();
   const [browseItems, setBrowseItems] = useState<ChekiBrowseItem[]>([]);
   const [artistMap, setArtistMap] = useState<Map<string, Artist>>(new Map());
   const [eventMap, setEventMap] = useState<Map<string, Event>>(new Map());

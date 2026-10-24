@@ -489,7 +489,9 @@ function OnboardingGuideOverlay({
   onManualClose: () => void;
 }) {
   const { colors, isDark, isHydrated } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const [viewportWidth, setViewportWidth] = useState<number | null>(null);
+  const width = viewportWidth ?? windowWidth;
   const scrollRef = useRef<ScrollViewInstance>(null);
   const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isChecking, setIsChecking] = useState(true);
@@ -528,7 +530,7 @@ function OnboardingGuideOverlay({
     if (!manualVisible && !isAutoVisible) return;
     setPageIndex(0);
     scrollRef.current?.scrollTo({ x: 0, animated: false });
-  }, [isAutoVisible, manualVisible, width]);
+  }, [isAutoVisible, manualVisible]);
 
   const handleModalShow = () => {
     setIsInteractive(false);
@@ -595,7 +597,7 @@ function OnboardingGuideOverlay({
       onRequestClose={() => { void completeGuide(); }}
     >
       <SafeAreaProvider>
-        <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.screen }}>
+        <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.screen }}>
           <View style={{ flex: 1 }}>
             <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -619,6 +621,11 @@ function OnboardingGuideOverlay({
 
             <ScrollView
               ref={scrollRef}
+              testID="onboarding-pager"
+              onLayout={({ nativeEvent: { layout } }) => {
+                setViewportWidth(layout.width);
+              }}
+              onContentSizeChange={() => scrollRef.current?.scrollTo({ x: pageIndex * width, animated: false })}
               horizontal
               pagingEnabled
               scrollEnabled={isInteractive}
@@ -628,7 +635,7 @@ function OnboardingGuideOverlay({
               scrollEventThrottle={16}
             >
               {GUIDE_PAGES.map((page) => (
-                <View key={page.key} style={{ width, paddingHorizontal: 20 }}>
+                <ScrollView key={page.key} style={{ width }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}>
                   <View
                     style={{
                       height: imageHeight,
@@ -657,7 +664,7 @@ function OnboardingGuideOverlay({
                       <Text style={{ flex: 1, fontSize: 13, lineHeight: 19, fontWeight: '700', color: colors.text }}>{page.entry}</Text>
                     </View>
                   </View>
-                </View>
+                </ScrollView>
               ))}
             </ScrollView>
 

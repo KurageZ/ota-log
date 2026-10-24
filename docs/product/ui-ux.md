@@ -571,6 +571,8 @@ Shell：
 
 ### 全屏查看
 
+- iOS / Android 预览的分页宽度、图片等比缩放和打开动画均使用实时窗口尺寸，不缓存物理屏幕尺寸；折叠或展开后重新布局并保留当前图片。依赖适配由 `scripts/patch-react-native-image-viewing.js` 在安装后应用。
+
 - `Modal transparent`，`presentationStyle="overFullScreen"`，`animationType="fade"`。
 - 背景 `rgba(0,0,0,0.92)`。
 - 顶部左侧保留圆形半透明关闭按钮；右侧按当前内容能力显示切换正反面、收藏和编辑操作。删除作为底部 destructive 操作；没有顶部操作能力时保留等宽占位，确保图片计数居中稳定。
@@ -580,3 +582,13 @@ Shell：
 ## 文档维护
 
 共享规则只在本文件维护，页面规则只在对应专题维护。当前任务涉及的文档与代码冲突，按已确认需求修正；无关冲突只报告。验证范围见 [测试工作流](../workflows/testing.md)。
+
+### 水平安全区（含 iPhone Duo）
+
+- iOS 每个 Stack 页面的业务内容统一由 `ScreenContent` 避让左右安全区；根 Stack 的 `(tabs)` 导航容器不缩进，由各 Tab 内的 Stack 页面处理。系统导航栏和 Tab Bar 保留原生位置，页面背景铺满。
+- 左右 inset 独立读取，随折叠、旋转和分屏变化；不按机型或固定侧栏宽度判断。顶部和底部仍由原有导航、滚动视图管理，保留 `contentInsetAdjustmentBehavior="automatic"`。
+- `ReadingContainer` / `DashboardContainer` 只负责阅读宽度和常规 gutter，不再叠加水平安全区。页面网格、图表等使用 `useContentWidth()` 或容器 `onLayout` 的实际宽度；布局断点使用安全区内可用宽度。
+- 通过 Portal 展示的 `BottomSheetDialog` 单独避让左右安全区，并在剩余区域内居中。
+- 验收覆盖侧栏在左/右、收起/展开、旋转/分屏以及浅色/深色；卡片、文字和自定义操作不得进入侧栏，且不能重复累加安全区留白。
+
+- 独立图片结果弹窗与裁切弹窗读取自身安全区；裁切框和贴纸相机画布按实际容器高度缩放，不用最小画布高度撑出短窗口。引导页按实际分页容器宽度布局，窗口改变后保留当前页，页内内容可纵向滚动。

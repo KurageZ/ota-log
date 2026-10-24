@@ -46,19 +46,20 @@ export function AspectCropModal({
 }: AspectCropModalProps) {
   const { colors } = useAppTheme();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
   const [processing, setProcessing] = useState(false);
   const [measuredSize, setMeasuredSize] = useState<{ width: number; height: number } | null>(null);
 
   const frame = useMemo(() => {
-    const maxFrameHeight = Math.max(280, screenHeight - 260);
-    let width = Math.min(screenWidth - 56, 320);
+    const maxFrameHeight = Math.max(1, (viewport?.height ?? screenHeight - 56) - 100);
+    let width = Math.max(1, Math.min((viewport?.width ?? screenWidth) - 56, 320));
     let height = width / aspectRatio;
     if (height > maxFrameHeight) {
       height = maxFrameHeight;
       width = height * aspectRatio;
     }
     return { width: Math.round(width), height: Math.round(height) };
-  }, [screenWidth, screenHeight, aspectRatio]);
+  }, [screenWidth, screenHeight, viewport, aspectRatio]);
 
   const scale = useSharedValue(MIN_CROP_SCALE);
   const translateX = useSharedValue(0);
@@ -205,7 +206,7 @@ export function AspectCropModal({
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider>
-          <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: '#000' }}>
+          <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: '#000' }}>
             <View
               style={{
                 height: 56,
@@ -225,8 +226,13 @@ export function AspectCropModal({
               </TouchableOpacity>
             </View>
 
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <View
+              testID="crop-viewport"
+              onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}
+              style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+            >
               <View
+                testID="crop-frame"
                 style={{
                   width: frame.width,
                   height: frame.height,

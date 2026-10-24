@@ -1,4 +1,4 @@
-import { useWindowDimensions } from 'react-native';
+import { useContentWidth } from './contentWidth';
 
 export type WindowMode = 'compact' | 'regular' | 'wide';
 
@@ -8,7 +8,7 @@ export const COMPACT_MAX_WIDTH = 680;
 export const WIDE_MIN_WIDTH = 960;
 
 /**
- * 根据窗口宽度而不是设备型号决定布局模式，保证 iPad Split View / Stage Manager
+ * 根据页面安全区内的可用宽度而不是设备型号决定布局模式，保证 iPad Split View / Stage Manager
  * 下的每个窗口宽度都有对应的布局。
  */
 export function getWindowMode(width: number): WindowMode {
@@ -18,7 +18,7 @@ export function getWindowMode(width: number): WindowMode {
 }
 
 export function useWindowMode() {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const mode = getWindowMode(width);
   return {
     mode,

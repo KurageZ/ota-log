@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -113,7 +114,8 @@ export function ChekiWidgetGroupSortableGrid({ itemIds, items, onChange, onDragS
   onDragStateChange?: (dragging: boolean) => void;
 }) {
   const { colors } = useAppTheme();
-  const { width, height } = useWindowDimensions();
+  const width = useContentWidth();
+  const { height } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const { columns, itemWidth, itemHeight } = useChekiAlbumGridLayout({

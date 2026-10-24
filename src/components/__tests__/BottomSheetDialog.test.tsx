@@ -8,6 +8,8 @@ const mockDismiss = jest.fn();
 let latestModalProps: any;
 let mockWidth = 390;
 let mockHeight = 844;
+let mockLeft = 0;
+let mockRight = 0;
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => ({ width: mockWidth, height: mockHeight, scale: 3, fontScale: 1 }),
@@ -70,7 +72,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
 });
 
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, right: mockRight, bottom: 34, left: mockLeft }),
 }));
 
 jest.mock('../../theme/appTheme', () => ({
@@ -97,6 +99,8 @@ describe('BottomSheetDialog', () => {
     mockDismiss.mockClear();
     mockWidth = 390;
     mockHeight = 844;
+    mockLeft = 0;
+    mockRight = 0;
     latestScrollableFooterAdjustment = undefined;
     latestViewFooterAdjustment = undefined;
     latestScrollableContentContainerStyle = undefined;
@@ -196,8 +200,20 @@ describe('BottomSheetDialog', () => {
     mockWidth = 1200;
     mockHeight = 300;
     act(() => { renderer = create(<BottomSheetDialog visible title="日期" onClose={jest.fn()}><Text>日期</Text></BottomSheetDialog>); });
-    expect(latestModalProps.style.marginHorizontal).toBe(260);
+    expect(latestModalProps.style).toEqual({ marginLeft: 260, marginRight: 260 });
     expect(latestModalProps.maxDynamicContentSize).toBeLessThanOrEqual(276);
     expect(latestScrollableContentContainerStyle).toEqual(expect.arrayContaining([expect.objectContaining({ paddingHorizontal: 32 })]));
   });
+  test.each([[0, 96], [96, 0]])('keeps a sheet within asymmetric safe areas (%i, %i)', (left, right) => {
+    mockWidth = 780;
+    mockLeft = left;
+    mockRight = right;
+    act(() => { renderer = create(<BottomSheetDialog visible title="筛选" onClose={jest.fn()}><Text>内容</Text></BottomSheetDialog>); });
+    const { marginLeft, marginRight } = latestModalProps.style;
+    expect(marginLeft).toBeGreaterThanOrEqual(left);
+    expect(marginRight).toBeGreaterThanOrEqual(right);
+    expect(mockWidth - marginLeft - marginRight).toBe(680);
+    expect(marginLeft - left).toBe(marginRight - right);
+  });
+
 });

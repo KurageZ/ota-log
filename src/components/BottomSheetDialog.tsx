@@ -204,7 +204,10 @@ export function BottomSheetDialog({
       // content wrapper below owns the inset padding so the bottom never
       // becomes a transparent strip.
       bottomInset={0}
-      style={{ marginHorizontal: Math.max(0, (width - READING_MAX_WIDTH) / 2) }}
+      style={{
+        marginLeft: insets.left + Math.max(0, (width - insets.left - insets.right - READING_MAX_WIDTH) / 2),
+        marginRight: insets.right + Math.max(0, (width - insets.left - insets.right - READING_MAX_WIDTH) / 2),
+      }}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       enableBlurKeyboardOnGesture

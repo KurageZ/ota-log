@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
+import { ScreenContent } from '../src/components/adaptive/ScreenContent';
 import { Platform } from 'react-native';
 import { useFonts } from 'expo-font';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
@@ -56,6 +57,9 @@ function RootNavigator() {
 
   return (
     <Stack
+      screenLayout={({ route, children }) => route.name === '(tabs)'
+        ? <>{children}</>
+        : <ScreenContent>{children}</ScreenContent>}
       screenOptions={{
         headerStyle: { backgroundColor: colors.header },
         headerShadowVisible: false,

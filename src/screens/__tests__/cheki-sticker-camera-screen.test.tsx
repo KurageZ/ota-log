@@ -105,6 +105,11 @@ describe('ChekiStickerCameraScreen', () => {
 
     expect(routeOptions).toContainEqual(expect.objectContaining({ headerShown: false }));
     expect(renderer!.root.findAllByType('CameraView' as never)).toHaveLength(1);
+    act(() => renderer!.root.findByProps({ testID: 'sticker-camera-viewport' }).props.onLayout({
+      nativeEvent: { layout: { height: 280 } },
+    }));
+    const canvas = renderer!.root.findByProps({ testID: 'sticker-camera-canvas' });
+    expect(canvas.props.style.height + 78 + 16).toBeLessThanOrEqual(280);
   });
 
   test('hosts picker bottom sheets inside the full-screen modal route', async () => {

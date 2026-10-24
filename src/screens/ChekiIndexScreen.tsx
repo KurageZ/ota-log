@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import type { ViewInstance, ImageInstance } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -405,7 +406,8 @@ export default function ChekiLibraryScreen() {
 
   const deepLinkSignature = getChekiDeepLinkSignature(params);
 
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const screenWidth = useContentWidth();
+  const { height: screenHeight } = useWindowDimensions();
   const [viewPreferences, setViewPreferences] = useState<ChekiViewPreferences>(DEFAULT_CHEKI_VIEW_PREFERENCES);
   const [viewPreferencesLoaded, setViewPreferencesLoaded] = useState(false);
   const [albumDisplayOverride, setAlbumDisplayOverride] = useState<'physical' | 'justified' | 'square' | null>(null);

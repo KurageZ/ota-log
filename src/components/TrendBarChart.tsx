@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import { useAppTheme } from '../theme/appTheme';
@@ -26,7 +27,8 @@ export function TrendBarChart({
   showAllLabels?: boolean;
   showBarValues?: boolean;
 }) {
-  const { width: screenWidth, fontScale } = useWindowDimensions();
+  const screenWidth = useContentWidth();
+  const { fontScale } = useWindowDimensions();
   const { mode } = useWindowMode();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const maxCount = Math.max(...counts, 1);

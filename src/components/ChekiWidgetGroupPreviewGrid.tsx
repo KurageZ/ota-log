@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { chunkChekiPhysicalRows, getChekiAlbumFrame, getChekiJustifiedRowHeight } from '../utils/cheki';
 import type { ReactElement } from 'react';
 import { FlatList, useWindowDimensions, View } from 'react-native';
@@ -21,7 +22,8 @@ export function ChekiWidgetGroupPreviewGrid({
   scrollEnabled?: boolean;
 }) {
   const { colors, chekiTidyMode, chekiFillGaps } = useAppTheme();
-  const { width, height } = useWindowDimensions();
+  const width = useContentWidth();
+  const { height } = useWindowDimensions();
   const contentWidth = Math.max(1, Math.min(width, 960) - 32);
   const { columns, itemWidth } = useChekiAlbumGridLayout({
     density: 'medium',

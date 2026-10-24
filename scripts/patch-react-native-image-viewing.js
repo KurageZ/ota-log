@@ -239,3 +239,47 @@ patchFile('dist/components/ImageItem/ImageItem.android.js', [
     '{!imageHidden && (!isLoaded || !imageDimensions) && <ImageLoading />}',
   ],
 ]);
+
+// A foldable's physical screen and current app window are not interchangeable.
+// Keep paging, image fitting and zoom targets on the same reactive window size.
+patchFile('dist/ImageViewing.js', [
+  ['Animated, Dimensions, StyleSheet', 'Animated, useWindowDimensions, StyleSheet'],
+  ['const SCREEN = Dimensions.get("screen");\nconst SCREEN_WIDTH = SCREEN.width;', '// Window geometry is read inside ImageViewing.'],
+  ['    const imageList = useRef(null);', '    const SCREEN = useWindowDimensions();\n    const SCREEN_WIDTH = SCREEN.width;\n    const imageList = useRef(null);'],
+  ['<VirtualizedList ref={imageList}', '<VirtualizedList key={`${SCREEN.width}:${SCREEN.height}`} ref={imageList}'],
+  ['initialScrollIndex={imageIndex}', 'initialScrollIndex={currentImageIndex}'],
+]);
+
+patchFile('dist/components/ImageItem/ImageItem.ios.js', [
+  ['Animated, Dimensions, ScrollView', 'Animated, useWindowDimensions, ScrollView'],
+  ['const SCREEN = Dimensions.get("screen");\nconst SCREEN_WIDTH = SCREEN.width;\nconst SCREEN_HEIGHT = SCREEN.height;', '// Window geometry is read inside ImageItem.'],
+  ['    const scrollViewRef = useRef(null);', '    const SCREEN = useWindowDimensions();\n    const scrollViewRef = useRef(null);'],
+  ['style={styles.listItem}', 'style={{ width: SCREEN.width, height: SCREEN.height }}'],
+  ['contentContainerStyle={styles.imageScrollContainer}', 'contentContainerStyle={{ height: SCREEN.height }}'],
+  ['const styles = StyleSheet.create({\n    listItem: {\n        width: SCREEN_WIDTH,\n        height: SCREEN_HEIGHT,\n    },\n    imageScrollContainer: {\n        height: SCREEN_HEIGHT,\n    },\n});', '// Item styles follow the current window size.'],
+]);
+
+patchFile('dist/components/ImageItem/ImageLoading.js', [
+  ['ActivityIndicator, Dimensions, StyleSheet', 'ActivityIndicator, useWindowDimensions, StyleSheet'],
+  ['const SCREEN = Dimensions.get("screen");\nconst SCREEN_WIDTH = SCREEN.width;\nconst SCREEN_HEIGHT = SCREEN.height;', '// Loading geometry follows the current window size.'],
+  ['export const ImageLoading = () => (<View style={styles.loading}>', 'export const ImageLoading = () => {\n  const { width, height } = useWindowDimensions();\n  return (<View style={[styles.loading, { width, height }]}>'],
+  ['  </View>);', '  </View>);\n};'],
+  ['    listItem: {\n        width: SCREEN_WIDTH,\n        height: SCREEN_HEIGHT,\n    },', '    // The loading view uses its current window dimensions.'],
+  ['        width: SCREEN_WIDTH,\n        height: SCREEN_HEIGHT,', '        // Width and height are provided at render time.'],
+  ['    imageScrollContainer: {\n        height: SCREEN_HEIGHT,\n    },', '    // No cached screen dimensions.'],
+]);
+
+patchFile('dist/components/ImageItem/ImageItem.android.js', [
+  ['ScrollView, Dimensions, StyleSheet', 'ScrollView, useWindowDimensions, StyleSheet'],
+  ['const SCREEN = Dimensions.get("window");\nconst SCREEN_WIDTH = SCREEN.width;\nconst SCREEN_HEIGHT = SCREEN.height;', '// Window geometry is read inside ImageItem.'],
+  ['    const imageContainer = useRef(null);', '    const SCREEN = useWindowDimensions();\n    const SCREEN_HEIGHT = SCREEN.height;\n    const imageContainer = useRef(null);'],
+  ['style={styles.listItem}', 'style={{ width: SCREEN.width, height: SCREEN.height }}'],
+  ['contentContainerStyle={styles.imageScrollContainer}', 'contentContainerStyle={{ height: SCREEN.height * 2 }}'],
+  ['const styles = StyleSheet.create({\n    listItem: {\n        width: SCREEN_WIDTH,\n        height: SCREEN_HEIGHT,\n    },\n    imageScrollContainer: {\n        height: SCREEN_HEIGHT * 2,\n    },\n});', '// Item styles follow the current window size.'],
+]);
+
+patchFile('dist/hooks/usePanResponder.js', [
+  ['Animated, Dimensions,', 'Animated, useWindowDimensions,'],
+  ['const SCREEN = Dimensions.get("window");\nconst SCREEN_WIDTH = SCREEN.width;\nconst SCREEN_HEIGHT = SCREEN.height;\nconst MIN_DIMENSION = Math.min(SCREEN_WIDTH, SCREEN_HEIGHT);', '// Gesture geometry follows the current window size.'],
+  ['    let numberInitialTouches = 1;', '    const SCREEN = useWindowDimensions();\n    const SCREEN_WIDTH = SCREEN.width;\n    const SCREEN_HEIGHT = SCREEN.height;\n    const MIN_DIMENSION = Math.min(SCREEN_WIDTH, SCREEN_HEIGHT);\n    let numberInitialTouches = 1;'],
+]);

@@ -1,10 +1,11 @@
+import { useContentWidth } from '../../src/utils/contentWidth';
 import type { ViewInstance } from 'react-native';
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, Pressable, Alert,
-  Image, Modal, Linking, useWindowDimensions, Platform, ActivityIndicator, TextStyle,
+  Image, Modal, Linking, Platform, ActivityIndicator, TextStyle,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import * as Calendar from 'expo-calendar/legacy';
 import { File } from 'expo-file-system';
@@ -429,7 +430,7 @@ export function EventDetailScreen({
   const db = useDB();
   const insets = useSafeAreaInsets();
   const { colors, isDark, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
-  const { width: windowWidth } = useWindowDimensions();
+  const windowWidth = useContentWidth();
   const screenWidth = availableWidth ?? windowWidth;
   const chekiW = Math.floor((screenWidth - 80) / 3);
   const chekiH = chekiDisplayMode === 'original'
@@ -1650,7 +1651,7 @@ export function EventDetailScreen({
             if (!sharePreviewBusy) closeSharePosterPreview();
           }}
         >
-          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <SafeAreaProvider>
             <ImageResultPreview
               uri={sharePosterUri}
               title="已生成"

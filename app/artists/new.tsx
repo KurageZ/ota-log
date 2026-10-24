@@ -1,3 +1,4 @@
+import { useContentWidth } from '../../src/utils/contentWidth';
 import { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -38,7 +39,7 @@ type DraftMembership = {
 export default function NewArtistScreen() {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
   const [artistType, setArtistType] = useState<ArtistType | null>(null);

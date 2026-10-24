@@ -1,3 +1,4 @@
+import { useContentWidth } from '../../../../src/utils/contentWidth';
 import { getChekiAlbumFrame, getChekiJustifiedRowHeight, chunkChekiPhysicalRows } from '../../../../src/utils/cheki';
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import {
@@ -7,7 +8,6 @@ import {
   ScrollView,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -63,7 +63,7 @@ export default function ChekiRecordDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useDB();
   const { colors, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const [record, setRecord] = useState<ChekiRecordWithItems | null>(null);
   const [artist, setArtist] = useState<Artist | null>(null);
   const [event, setEvent] = useState<Event | null>(null);

@@ -6,6 +6,13 @@ import { FullscreenImageViewer } from '../FullscreenImageViewer';
 const mockImageViewingLifecycle: string[] = [];
 let mockSafeAreaInsets = { top: 59, right: 0, bottom: 34, left: 0 };
 
+let mockWindowWidth = 393;
+let mockWindowHeight = 852;
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: mockWindowWidth, height: mockWindowHeight, scale: 3, fontScale: 1 }),
+}));
+
 jest.mock('react-native-image-viewing', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -73,6 +80,8 @@ describe('FullscreenImageViewer opening transition', () => {
 
   beforeEach(() => {
     mockImageViewingLifecycle.length = 0;
+    mockWindowWidth = 393;
+    mockWindowHeight = 852;
     mockSafeAreaInsets = { top: 59, right: 0, bottom: 34, left: 0 };
     jest.spyOn(Image, 'getSizeWithHeaders').mockImplementation((_, __, success) => {
       success(540, 860);
@@ -193,6 +202,27 @@ describe('FullscreenImageViewer opening transition', () => {
     expect(renderer.root.findAllByProps({ testID: 'image-opening-transition' })).toHaveLength(0);
     expect(renderer.root.findByProps({ testID: 'image-viewer-header-controls' }).props.pointerEvents)
       .toBe('auto');
+  });
+
+  test.each([0, 1000])('does not replay the opening image when resized after %i ms', (elapsed) => {
+    jest.useFakeTimers();
+    const props = {
+      visible: true,
+      items: [{ id: 'first', photoUri: 'file:///first.jpg' }, { id: 'second', photoUri: 'file:///second.jpg' }],
+      selectedId: 'first',
+      initialTransitionOrigin: { x: 16, y: 120, width: 108, height: 172 },
+      onClose: jest.fn(),
+    };
+    act(() => { renderer = create(<FullscreenImageViewer {...props} />); });
+    act(() => { jest.advanceTimersByTime(elapsed); });
+    act(() => renderer.root.findByProps({ testID: 'image-viewing' }).props.onImageIndexChange(1));
+    mockWindowWidth = 560;
+    mockWindowHeight = 420;
+    act(() => { renderer.update(<FullscreenImageViewer {...props} />); });
+    expect(renderer.root.findByProps({ testID: 'image-viewing' }).props.imageHidden).toBe(false);
+    expect(renderer.root.findAllByProps({ testID: 'image-opening-transition' })).toHaveLength(0);
+    expect(Image.getSizeWithHeaders).toHaveBeenCalledTimes(1);
+    expect(mockImageViewingLifecycle).toEqual(['mount:0']);
   });
 
   test('places edit in the top-right and delete in the bottom-right', () => {

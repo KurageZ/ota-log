@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Modal, Text } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { OnboardingGuideProvider } from '../OnboardingGuide';
 
@@ -119,4 +119,22 @@ describe('OnboardingGuide', () => {
     expect(storage.getItem).toHaveBeenCalledTimes(2);
     expect(storage.setItem).toHaveBeenCalledTimes(1);
   });
+  test('keeps the current guide page aligned after the viewport folds', async () => {
+    await renderGuide();
+    let pager = renderer!.root.findAllByType(ScrollView).find((view) => view.props.horizontal)!;
+    act(() => pager.props.onLayout({ nativeEvent: { layout: { width: 900 } } }));
+    pager = renderer!.root.findAllByType(ScrollView).find((view) => view.props.horizontal)!;
+    act(() => pager.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: 1800 } } }));
+    pager = renderer!.root.findAllByType(ScrollView).find((view) => view.props.horizontal)!;
+    const scrollTo = jest.spyOn(pager.instance, 'scrollTo');
+    act(() => pager.props.onLayout({ nativeEvent: { layout: { width: 500 } } }));
+    pager = renderer!.root.findAllByType(ScrollView).find((view) => view.props.horizontal)!;
+    act(() => pager.props.onContentSizeChange());
+    expect(scrollTo).toHaveBeenLastCalledWith({ x: 1000, animated: false });
+    const pages = renderer!.root.findAllByType(ScrollView).filter((view) => !view.props.horizontal);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) expect(StyleSheet.flatten(page.props.style).width).toBe(500);
+    scrollTo.mockRestore();
+  });
+
 });

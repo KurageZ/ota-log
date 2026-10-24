@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { ScreenContent } from '../../../src/components/adaptive/ScreenContent';
 import { Platform } from 'react-native';
 import { useAppTheme } from '../../../src/theme/appTheme';
 
@@ -8,6 +9,7 @@ export default function StatsLayout() {
 
   return (
     <Stack
+      screenLayout={({ children }) => <ScreenContent>{children}</ScreenContent>}
       screenOptions={{
         contentStyle: { backgroundColor: colors.screen },
         headerTintColor: colors.heading,

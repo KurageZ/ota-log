@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,7 +9,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -110,7 +110,7 @@ export function ChekiRecordForm({
 }: ChekiRecordFormProps) {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
   const scrollRef = useRef<KeyboardAwareScrollView>(null);
   const pendingImportedPhotoUrisRef = useRef(new Set<string>());
   const initialSnapshotRef = useRef('');

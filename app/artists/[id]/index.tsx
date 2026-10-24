@@ -1,3 +1,4 @@
+import { useContentWidth } from '../../../src/utils/contentWidth';
 import type { ArtistCollection } from '../../../src/repositories/ArtistCollectionRepository';
 import { ReadingContainer } from '../../../src/components/adaptive/AppContainers';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -138,7 +139,8 @@ export function ArtistDetailScreen({
   const insets = useSafeAreaInsets();
   const nativeHeaderHeight = useHeaderHeight();
   const headerHeight = useSharedValue(0);
-  const { width: windowWidth, height: screenHeight } = useWindowDimensions();
+  const windowWidth = useContentWidth();
+  const { height: screenHeight } = useWindowDimensions();
   const screenWidth = availableWidth ?? windowWidth;
   const { colors, isDark, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
   const isIOS = Platform.OS === 'ios';
@@ -458,7 +460,7 @@ export function ArtistDetailScreen({
 
   if (!artist) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: loadingBg, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: loadingBg, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         {!embedded ? <Stack.Screen options={{ headerShown: false }} /> : null}
         <AppIcon name="artist" size={32} color={colors.textSecondary} style={{ marginBottom: 12 }} />
         <Text style={{ fontSize: 16, fontWeight: '700', color: loadingFg, marginBottom: 6 }}>

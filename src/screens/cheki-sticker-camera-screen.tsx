@@ -1,3 +1,4 @@
+import { useContentWidth } from '../utils/contentWidth';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -162,17 +163,20 @@ function CameraStage({
   onCapture: () => void;
   onChangeSticker: () => void;
 }) {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const screenWidth = useContentWidth();
+  const { height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const availableCanvasHeight = Math.max(300, screenHeight - insets.top - insets.bottom - 172);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  const availableCanvasHeight = Math.max(1, (viewportHeight ?? screenHeight - insets.top - insets.bottom) - 94);
   const canvasWidth = Math.floor(Math.min(screenWidth, availableCanvasHeight * STICKER_CAMERA_ASPECT_RATIO));
   const canvasHeight = Math.floor(canvasWidth / STICKER_CAMERA_ASPECT_RATIO);
   const isBusy = busyAction === 'capturing' || busyAction === 'composing';
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: '#050506' }}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+      <View testID="sticker-camera-viewport" onLayout={({ nativeEvent: { layout } }) => setViewportHeight(layout.height)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         <View
+          testID="sticker-camera-canvas"
           style={{
             width: canvasWidth,
             height: canvasHeight,
@@ -214,7 +218,7 @@ function CameraStage({
           ) : null}
         </View>
 
-        <View style={{ width: canvasWidth, height: 78, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 26 }}>
+        <View style={{ width: screenWidth, maxWidth: 600, height: 78, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 26 }}>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="更换贴纸"

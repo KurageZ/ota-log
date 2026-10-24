@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from './AppIcon';
 
 export type ImagePreviewBusyAction = 'saving' | 'sharing' | 'composing' | 'capturing' | null;
@@ -38,7 +38,8 @@ export function ImageResultPreview({
   const sharing = busyAction === 'sharing';
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: '#050506' }}>
+    <SafeAreaProvider>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: '#050506' }}>
       <View style={{ flex: 1, paddingHorizontal: 16, gap: 14 }}>
         <View style={{ height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <TouchableOpacity
@@ -126,5 +127,6 @@ export function ImageResultPreview({
         {footerLink}
       </View>
     </SafeAreaView>
+    </SafeAreaProvider>
   );
 }

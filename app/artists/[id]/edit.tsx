@@ -1,3 +1,4 @@
+import { useContentWidth } from '../../../src/utils/contentWidth';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -41,7 +42,7 @@ export default function EditArtistScreen() {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { width: screenWidth } = useWindowDimensions();
+  const screenWidth = useContentWidth();
 
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');

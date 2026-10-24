@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Image,
   Platform,
@@ -219,6 +218,10 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   const [transitionCoverLoaded, setTransitionCoverLoaded] = useState(false);
   const controlsAnimation = useRef(new Animated.Value(1)).current;
   const transitionAnimation = useRef(new Animated.Value(0)).current;
+  const openingRequestRef = useRef<{
+    origin: FullscreenImageTransitionOrigin;
+    index: number;
+  } | null>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -375,6 +378,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   const transitionItem = items[clampIndex(selectedIndex)] ?? currentItem;
   useEffect(() => {
     if (!visible || !initialTransitionOrigin || items.length === 0) {
+      openingRequestRef.current = null;
       setTransitionActive(false);
       setTransitionReady(false);
       setTransitionOrigin(null);
@@ -387,9 +391,20 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       return;
     }
 
+    // Resizing invalidates the thumbnail's screen coordinates. Reveal the current
+    // photo instead of replaying the original photo's opening transition.
+    if (openingRequestRef.current?.origin === initialTransitionOrigin
+      && openingRequestRef.current.index === selectedIndex) {
+      setTransitionActive(false);
+      setTransitionReady(true);
+      setControlsVisible(true);
+      return;
+    }
+    openingRequestRef.current = { origin: initialTransitionOrigin, index: selectedIndex };
+
     let cancelled = false;
     const item = items[clampIndex(selectedIndex)] ?? null;
-    const viewport = Dimensions.get(Platform.OS === 'android' ? 'window' : 'screen');
+    const viewport = { width: screenWidth, height: screenHeight };
     const modalSourceOrigin = normalizeSourceOriginForModal(initialTransitionOrigin);
 
     const buildTargetRect = (imageWidth: number, imageHeight: number) => {
@@ -457,6 +472,8 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     initialTransitionOrigin,
     items.length,
     selectedIndex,
+    screenWidth,
+    screenHeight,
     transitionAnimation,
     visible,
   ]);
