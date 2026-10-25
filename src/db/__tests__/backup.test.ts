@@ -1,6 +1,7 @@
 import { ArtistCollectionRepository } from '../../repositories/ArtistCollectionRepository';
 import Database from 'better-sqlite3';
-import { File } from 'expo-file-system';
+import { Directory, File } from 'expo-file-system';
+import { TextDecoder as NodeTextDecoder } from 'node:util';
 import { Alert } from 'react-native';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
@@ -47,8 +48,8 @@ describe('legacy backup activity time semantics', () => {
 });
 
 jest.mock('expo-file-system', () => ({
-  Directory: class {},
-  File: { pickFileAsync: jest.fn() },
+  Directory: jest.fn(),
+  File: Object.assign(jest.fn(), { pickFileAsync: jest.fn() }),
   Paths: {
     cache: { uri: 'file:///cache/' },
     document: { uri: 'file:///documents/' },
@@ -213,6 +214,53 @@ describe('backup artist background metadata support', () => {
 
   afterEach(() => {
     rawDb.close();
+  });
+
+  test.each([false, true])('imports UTF-8 JSON without native encoding detection (invalid bytes: %s)', async (invalidBytes) => {
+    const originalDecoder = globalThis.TextDecoder;
+    globalThis.TextDecoder = NodeTextDecoder as typeof TextDecoder;
+    const name = '初见・さくら 🎤🌸';
+    const payload = JSON.stringify({
+      version: BACKUP_VERSION,
+      data: { artists: [{ id: 'utf8-artist', name, is_favorite: 0, created_at: '2026-01-01' }] },
+    });
+    const manifest = JSON.stringify({
+      format: 'ota-log-full-backup', version: BACKUP_VERSION,
+      note: '完整备份・バックアップ 🎵', files: { media_dir: 'media' }, media_files: [],
+    });
+    const nativeText = jest.fn(() => { throw new Error('text encoding cannot be determined'); });
+    (Directory as unknown as jest.Mock).mockImplementation((parent: string, name: string) => ({
+      uri: `${parent}${name}/`, exists: false, create: jest.fn(), delete: jest.fn(),
+    }));
+    (File as unknown as jest.Mock).mockImplementation((parent: string | { uri: string }, name: string) => ({
+      uri: `${typeof parent === 'string' ? parent : parent.uri}${name}`,
+      name, exists: name.endsWith('.json'), delete: jest.fn(), text: nativeText,
+      bytes: async () => name === 'manifest.json'
+        ? new Uint8Array(Buffer.from(manifest, 'utf8'))
+        : invalidBytes
+          ? new Uint8Array([...Buffer.from(payload, 'utf8'), 0xff])
+          : new Uint8Array(Buffer.from(payload, 'utf8')),
+    }));
+    (File.pickFileAsync as jest.Mock).mockResolvedValue({
+      canceled: false, result: { name: 'backup.zip', uri: 'file:///picked/backup.zip' },
+    });
+    rawDb.exec("INSERT INTO artists (id, name, is_favorite, created_at) VALUES ('existing', 'Existing', 0, '2026-01-01')");
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      await expect(importBackup(repositories)).resolves.toEqual({
+        restored: !invalidBytes, legacyArtistType: false,
+      });
+      expect(rawDb.prepare('SELECT id, name FROM artists').all()).toEqual(invalidBytes
+        ? [{ id: 'existing', name: 'Existing' }]
+        : [{ id: 'utf8-artist', name }]);
+      expect(nativeText).not.toHaveBeenCalled();
+      if (invalidBytes) expect(alertSpy).toHaveBeenCalledWith('恢复失败', expect.any(String));
+    } finally {
+      globalThis.TextDecoder = originalDecoder;
+      (File as unknown as jest.Mock).mockReset();
+      (Directory as unknown as jest.Mock).mockReset();
+      alertSpy.mockRestore();
+    }
   });
 
   test('collections round-trip manual selections and expand current members after restore', async () => {

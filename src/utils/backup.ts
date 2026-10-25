@@ -1118,7 +1118,9 @@ async function importZipBackup(db: Repositories, file: File): Promise<BackupImpo
       return { restored: false, legacyArtistType: false };
     }
 
-    const manifest = JSON.parse(await manifestFile.text()) as FullBackupManifest;
+    // Exported JSON is UTF-8; avoid iOS File.text() guessing its encoding.
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const manifest = JSON.parse(decoder.decode(await manifestFile.bytes())) as FullBackupManifest;
     const manifestMediaFiles = Array.isArray(manifest.media_files) ? manifest.media_files : [];
     if (
       manifest.format !== FULL_BACKUP_MANIFEST_FORMAT
@@ -1130,7 +1132,7 @@ async function importZipBackup(db: Repositories, file: File): Promise<BackupImpo
       return { restored: false, legacyArtistType: false };
     }
 
-    const payload = normalizeImportPayload(JSON.parse(await backupFile.text()));
+    const payload = normalizeImportPayload(JSON.parse(decoder.decode(await backupFile.bytes())));
     if (!payload) {
       Alert.alert('无法打开', '备份格式错误');
       return { restored: false, legacyArtistType: false };
