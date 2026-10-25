@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.2.0] - 2026-10-25
+
+### Added
+- 新增艺人标签管理与标签统计
+- 电子切册支持多选操作、批量删除与批量编辑
+- 新增本地拍立得姿势功能，支持保存和随机抽选姿势参考图
+
+### Changed
+- 优化 iOS 拍立得小组件的使用体验
+- 优化折叠与窗口尺寸变化时的内容布局，适配 iPhone duo
+- 调整实时活动横幅以适配 Apple Watch
+
+### Fixed
+- 修复 iOS 恢复备份时可能因 JSON 文本编码识别失败而无法导入的问题
+- 修复艺人详情页标签切换、吸顶导航与返回后滚动位置的问题
+- 修复日历预览中拍立得图片比例不正确的问题
+- 修复导入活动时相同图片重复保存的问题
+
 ## [2.1.0] - 2026-10-13
 
 ### Added
