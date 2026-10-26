@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { useDB } from '../context/DBContext';
 import { useAppTheme } from '../theme/appTheme';
 import { ReadingContainer } from '../components/adaptive/AppContainers';
 import { ArtistSearchPicker } from '../components/ArtistSearchPicker';
+import { NativeTextToolbar } from '../components/native-text-toolbar';
 import type { Artist } from '../types/models';
 import { showOperationFailedAlert } from '../utils/failureAlert';
 
@@ -62,7 +63,8 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
     } },
   ]);
   return <>
-    <Stack.Screen options={{ title: id ? '编辑标签' : '新建标签', headerRight: () => <TouchableOpacity accessibilityRole="button" disabled={loading || !!error || saving || !name.trim()} onPress={save} style={{ padding: 10 }}><Text style={{ color: loading || error || saving || !name.trim() ? colors.textMuted : colors.accent, fontWeight: '700' }}>{saving ? '保存中…' : '保存'}</Text></TouchableOpacity> }} />
+    <Stack.Screen options={{ title: id ? '编辑标签' : '新建标签', headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" disabled={loading || !!error || saving || !name.trim()} onPress={save} style={{ padding: 10 }}><Text style={{ color: loading || error || saving || !name.trim() ? colors.textMuted : colors.accent, fontWeight: '700' }}>{saving ? '保存中…' : '保存'}</Text></TouchableOpacity> }} />
+    <NativeTextToolbar right={{ label: saving ? '保存中…' : '保存', onPress: save, disabled: loading || !!error || saving || !name.trim(), variant: 'done' }} />
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1, backgroundColor: colors.screen }} contentContainerStyle={{ paddingVertical: 20, paddingBottom: 48 }}>
       <ReadingContainer style={{ gap: 20 }}>
         {loading ? <ActivityIndicator color={colors.accent} /> : error ? <><Text selectable style={{ color: colors.danger }}>{error}</Text><TouchableOpacity onPress={() => setReload((value) => value + 1)}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity></> : <>

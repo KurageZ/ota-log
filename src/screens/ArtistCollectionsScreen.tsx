@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useDB } from '../context/DBContext';
 import { useAppTheme } from '../theme/appTheme';
 import { ReadingContainer } from '../components/adaptive/AppContainers';
 import { AppIcon } from '../components/AppIcon';
+import { NativeAddToolbar } from '../components/native-add-toolbar';
 import { showOperationFailedAlert } from '../utils/failureAlert';
 import type { ArtistCollection } from '../repositories/ArtistCollectionRepository';
 
@@ -60,8 +61,9 @@ export function ArtistCollectionsScreen({ artistId, embedded = false }: { artist
   return <>
     {!embedded ? <Stack.Screen options={{
       title: artistName ? `${artistName}的标签` : '艺人标签',
-      headerRight: () => <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建标签" onPress={create} style={{ padding: 10 }}><AppIcon name="add" size={24} color={colors.accent} /></TouchableOpacity>,
+      headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建标签" onPress={create} style={{ padding: 10 }}><AppIcon name="add" size={24} color={colors.accent} /></TouchableOpacity>,
     }} /> : null}
+    {!embedded && Platform.OS === 'ios' ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={create} /> : null}
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: colors.screen }}

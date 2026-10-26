@@ -1,6 +1,6 @@
 import { TrendBarChart } from '../../../src/components/TrendBarChart';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useDB } from '../../../src/context/DBContext';
@@ -89,7 +89,14 @@ export default function ArtistCollectionDetailScreen() {
   };
 
   return <>
-    <Stack.Screen options={{ title: data?.collection.name ?? '艺人标签', headerRight: () => <TouchableOpacity accessibilityRole="button" disabled={!data || saving} onPress={() => router.push(`/artist-collections/${id}/edit`)} style={{ padding: 10 }}><Text style={{ color: colors.accent }}>编辑</Text></TouchableOpacity> }} />
+    <Stack.Screen options={{ title: data?.collection.name ?? '艺人标签', headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" disabled={!data || saving} onPress={() => router.push(`/artist-collections/${id}/edit`)} style={{ padding: 10 }}><Text style={{ color: colors.accent }}>编辑</Text></TouchableOpacity> }} />
+    {Platform.OS === 'ios' ? (
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button disabled={!data || saving} onPress={() => router.push(`/artist-collections/${id}/edit`)}>
+          编辑
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
+    ) : null}
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.screen }} contentContainerStyle={{ paddingVertical: 16, paddingBottom: 40 }}>
       <ReadingContainer style={{ gap: 18 }}>
         <SegmentedControl values={['周', '月', '年', '自定义']} selectedIndex={period.preset === 'week' ? 0 : period.preset === 'month' ? 1 : period.preset === 'year' ? 2 : 3} appearance={isDark ? 'dark' : 'light'} onChange={({ nativeEvent }) => {

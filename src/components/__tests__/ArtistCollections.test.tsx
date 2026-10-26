@@ -8,6 +8,7 @@ import ArtistCollectionDetailScreen from '../../../app/artist-collections/[id]';
 import { ArtistSearchPicker } from '../ArtistSearchPicker';
 import { StatsRangePicker } from '../StatsRangePicker';
 import { showOperationFailedAlert } from '../../utils/failureAlert';
+import { NativeTextToolbar } from '../native-text-toolbar';
 
 const mockArtist = { id: 'person', name: '个人', artist_type: 'person', manual: 0, sourceNames: ['团体'] };
 const mockDb = {
@@ -22,7 +23,10 @@ const mockDb = {
 };
 jest.mock('../../context/DBContext', () => ({ useDB: () => mockDb }));
 jest.mock('expo-router', () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: () => null,
+    Toolbar: Object.assign(({ children }: { children: React.ReactNode }) => children, { Button: require('react-native').TouchableOpacity }),
+  },
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useLocalSearchParams: () => ({ id: 'collection' }),
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
@@ -49,7 +53,9 @@ describe('artist collection screens', () => {
       renderer.root.findByType(TextInput).props.onChangeText('我的标签');
       renderer.root.findByType(ArtistSearchPicker).props.onSelectArtist(mockArtist);
     });
-    const save = () => renderer.root.findByType(Stack.Screen).props.options.headerRight().props.onPress();
+    const save = () => renderer.root.findByType(NativeTextToolbar).props.right.onPress();
+    expect(renderer.root.findByType(Stack.Screen).props.options.headerRight).toBeUndefined();
+    expect(renderer.root.findByType(NativeTextToolbar).props.right.disabled).toBe(false);
     mockDb.artistCollections.save.mockRejectedValueOnce(new Error('disk full'));
     await act(async () => { await save(); });
     expect(showOperationFailedAlert).toHaveBeenCalled();
