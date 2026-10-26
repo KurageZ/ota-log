@@ -73,6 +73,35 @@ describe('ChekiWidgetGroupRepository', () => {
     } });
   });
 
+  test.each([22, 23])('resumes v%s with recent columns already present without losing data', async (version) => {
+    const { raw, db, repository } = await setup();
+    await repository.save(1, { name: '保留手动', source: { type: 'manual', itemIds: ['item-2', 'item-1'] } });
+    raw.exec('UPDATE cheki_widget_groups SET recent_days = 30, recent_count = 12 WHERE slot = 2');
+    raw.pragma(`user_version = ${version}`);
+    const before = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all();
+
+    await runMigrations(db);
+    await runMigrations(db);
+
+    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all()).toEqual(before);
+    expect((await repository.getEditorState(1)).resolvedItems.map((item) => item.id)).toEqual(['item-2', 'item-1']);
+  });
+
+  test('resumes v23 after only recent_days was added', async () => {
+    const { raw, db } = await setup();
+    raw.exec('ALTER TABLE cheki_widget_groups DROP COLUMN recent_count');
+    raw.exec('UPDATE cheki_widget_groups SET recent_days = 30 WHERE slot = 1');
+    raw.pragma('user_version = 23');
+
+    await runMigrations(db);
+
+    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(await db.getFirstAsync('SELECT recent_days, recent_count FROM cheki_widget_groups WHERE slot = 1'))
+      .toEqual({ recent_days: 30, recent_count: null });
+    expect(() => raw.exec('UPDATE cheki_widget_groups SET recent_count = 49 WHERE slot = 1')).toThrow();
+  });
+
   test('an unconstrained filter previews and persists the latest 48 photos and stays configured after references are removed', async () => {
     const { db, repository } = await setup();
     // All items share a record: count individual photos, excluding back-only items.

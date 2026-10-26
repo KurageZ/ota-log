@@ -578,9 +578,15 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
     if (version < 23) {
       await migrateChekiWidgetGroups(db);
     }
-    if (version >= 23 && version < 24) {
-      await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_days INTEGER CHECK (recent_days IS NULL OR (recent_days > 0 AND date_preset IS NULL))');
-      await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_count INTEGER CHECK (recent_count IS NULL OR recent_count BETWEEN 1 AND 48)');
+    if (version < 24) {
+      // A previous attempt may have added columns without reaching the version update.
+      const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(cheki_widget_groups)');
+      if (!columns.some(({ name }) => name === 'recent_days')) {
+        await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_days INTEGER CHECK (recent_days IS NULL OR (recent_days > 0 AND date_preset IS NULL))');
+      }
+      if (!columns.some(({ name }) => name === 'recent_count')) {
+        await db.runAsync('ALTER TABLE cheki_widget_groups ADD COLUMN recent_count INTEGER CHECK (recent_count IS NULL OR recent_count BETWEEN 1 AND 48)');
+      }
     }
     if (version < 25) {
       await db.withTransactionAsync(async () => {
