@@ -4,12 +4,13 @@ import { Stack, router, useFocusEffect } from 'expo-router';
 import { useDB } from '../context/DBContext';
 import { useAppTheme } from '../theme/appTheme';
 import { ReadingContainer } from '../components/adaptive/AppContainers';
+import { OshiAvatar } from '../components/Oshi';
 import { AppIcon } from '../components/AppIcon';
 import { NativeAddToolbar } from '../components/native-add-toolbar';
 import { showOperationFailedAlert } from '../utils/failureAlert';
-import type { ArtistCollection } from '../repositories/ArtistCollectionRepository';
+import type { ArtistCollection, CollectionArtist } from '../repositories/ArtistCollectionRepository';
 
-type CollectionRow = ArtistCollection & { manualIds: string[]; sourceNames: string[] };
+type CollectionRow = ArtistCollection & { manualIds: string[]; sourceNames: string[]; artists: CollectionArtist[] };
 
 export function ArtistCollectionsScreen({ artistId, embedded = false }: { artistId?: string; embedded?: boolean }) {
   const db = useDB();
@@ -31,9 +32,10 @@ export function ArtistCollectionsScreen({ artistId, embedded = false }: { artist
       ]);
       if (artistId && !artist) throw new Error('艺人已不存在');
       const entries = await Promise.all(rows.map(async (row) => {
-        const artists = artistId ? await db.artistCollections.resolveArtists(row.id) : [];
+        const artists = await db.artistCollections.resolveArtists(row.id);
         return {
           ...row,
+          artists,
           manualIds: artists.filter((entry) => entry.manual).map((entry) => entry.id),
           sourceNames: artists.find((entry) => entry.id === artistId)?.sourceNames ?? [],
         };
@@ -78,17 +80,36 @@ export function ArtistCollectionsScreen({ artistId, embedded = false }: { artist
         <TouchableOpacity onPress={create} style={{ paddingVertical: 12 }}><Text style={{ color: colors.accent }}>创建标签</Text></TouchableOpacity>
       </View>}</ReadingContainer>}
       renderItem={({ item }) => <ReadingContainer>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, marginBottom: 10, backgroundColor: colors.card, borderRadius: 16 }}>
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.push(`/artist-collections/${item.id}`)} style={{ flex: 1, gap: 6, paddingVertical: 6 }}>
-            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '600' }}>{item.name}</Text>
-            {artistId ? <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{[
-              item.manualIds.includes(artistId) ? '手动收录' : '',
-              item.sourceNames.length ? `随 ${item.sourceNames.join('、')} 包含` : '',
-            ].filter(Boolean).join(' · ') || '尚未加入'}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, overflow: 'hidden' }}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`查看标签${item.name}，收录 ${item.artists.length} 位艺人`}
+            activeOpacity={0.65}
+            onPress={() => router.push(`/artist-collections/${item.id}`)}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}
+          >
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 60, height: 60, borderRadius: 14, backgroundColor: colors.accentSofter, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', alignContent: 'center', gap: 4 }}>
+              {item.artists.length ? item.artists.slice(0, 4).map((artist) => <OshiAvatar
+                key={artist.id}
+                source={artist.avatar_uri ? { uri: artist.avatar_uri } : null}
+                name={artist.name}
+                size={item.artists.length === 1 ? 44 : 24}
+                isOshi={false}
+              />) : <AppIcon name="artists" size={28} color={colors.accent} />}
+            </View>
+            <View style={{ flex: 1, gap: 5 }}>
+              <Text numberOfLines={2} style={{ color: colors.text, fontSize: 17, fontWeight: '600' }}>{item.name}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{item.artists.length ? `收录 ${item.artists.length} 位艺人` : '尚未收录艺人'}</Text>
+              {artistId ? <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{[
+                item.manualIds.includes(artistId) ? '手动收录' : '',
+                item.sourceNames.length ? `随 ${item.sourceNames.join('、')} 包含` : '',
+              ].filter(Boolean).join(' · ') || '尚未加入'}</Text> : null}
+            </View>
+            {!artistId ? <AppIcon name="chevron" variant="forward" size={18} color={colors.textMuted} /> : null}
           </TouchableOpacity>
-          {artistId ? <TouchableOpacity accessibilityRole="button" disabled={saving} onPress={() => toggle(item)} style={{ paddingVertical: 12 }}>
-            <Text style={{ color: colors.accent }}>{item.manualIds.includes(artistId) ? '移出手动收录' : item.sourceNames.length ? '单独保留' : '加入'}</Text>
-          </TouchableOpacity> : <AppIcon name="chevron" variant="forward" size={18} color={colors.textMuted} />}
+          {artistId ? <TouchableOpacity accessibilityRole="button" disabled={saving} onPress={() => toggle(item)} style={{ justifyContent: 'center', paddingHorizontal: 14, maxWidth: 112 }}>
+            <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '500' }}>{item.manualIds.includes(artistId) ? '移出手动收录' : item.sourceNames.length ? '单独保留' : '加入'}</Text>
+          </TouchableOpacity> : null}
         </View>
       </ReadingContainer>}
     />

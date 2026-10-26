@@ -1,3 +1,5 @@
+import { ArtistCollectionsScreen } from '../../screens/ArtistCollectionsScreen';
+import { OshiAvatar } from '../Oshi';
 import { TrendBarChart } from '../TrendBarChart';
 import React from 'react';
 import { Text, TextInput, TouchableOpacity } from 'react-native';
@@ -12,8 +14,9 @@ import { NativeTextToolbar } from '../native-text-toolbar';
 
 const mockArtist = { id: 'person', name: '个人', artist_type: 'person', manual: 0, sourceNames: ['团体'] };
 const mockDb = {
-  artists: { findAll: jest.fn(async () => [mockArtist]) },
+  artists: { findById: jest.fn(async () => mockArtist), findAll: jest.fn(async () => [mockArtist]) },
   artistCollections: {
+    list: jest.fn(async () => [{ id: 'collection', name: '标签' }]),
     get: jest.fn(async () => ({ id: 'collection', name: '标签' })),
     resolveArtists: jest.fn(async () => [mockArtist]),
     statistics: jest.fn(async () => ({ activityCount: 1, ticketSpend: 100, missingTicketCount: 0, chekiCount: 2, chekiSpend: 100, ranking: [], trend: [] as Array<{ date: string; activityCount: number; chekiCount: number }> })),
@@ -38,7 +41,7 @@ jest.mock('../StatsRangePicker', () => ({ StatsRangePicker: () => null }));
 jest.mock('../TrendBarChart', () => ({ TrendBarChart: () => null }));
 jest.mock('../ArtistRankingList', () => ({ ArtistRankingList: () => null }));
 jest.mock('../Oshi', () => ({ OshiAvatar: () => null }));
-jest.mock('../AppIcon', () => ({ AppIcon: () => null }));
+jest.mock('../AppIcon', () => ({ AppIcon: () => null, getAppIconSFSymbol: () => 'plus' }));
 jest.mock('@expo/ui/community/segmented-control', () => () => null);
 jest.mock('../../utils/failureAlert', () => ({ showOperationFailedAlert: jest.fn() }));
 
@@ -46,6 +49,23 @@ describe('artist collection screens', () => {
   let renderer: ReactTestRenderer;
   beforeEach(() => { jest.clearAllMocks(); });
   afterEach(() => { if (renderer) act(() => renderer.unmount()); });
+
+  test('whole card contains preview, count and navigation', async () => {
+    await act(async () => { renderer = create(<ArtistCollectionsScreen embedded />); });
+    const button = renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '查看标签标签，收录 1 位艺人')!;
+    expect(button.findAllByType(OshiAvatar)).toHaveLength(1);
+    expect(button.findAllByType(Text).some((node) => node.props.children === '收录 1 位艺人')).toBe(true);
+    act(() => button.props.onPress());
+    expect(router.push).toHaveBeenCalledWith('/artist-collections/collection');
+  });
+
+  test('membership action does not navigate into details', async () => {
+    await act(async () => { renderer = create(<ArtistCollectionsScreen artistId="person" />); });
+    const button = renderer.root.findAllByType(TouchableOpacity).find((node) => node.findAllByType(Text).some((text) => text.props.children === '单独保留'))!;
+    await act(async () => { await button.props.onPress(); });
+    expect(mockDb.artistCollections.save).toHaveBeenCalledWith('collection', '标签', ['person']);
+    expect(router.push).not.toHaveBeenCalled();
+  });
 
   test('save failure preserves name and selection, then retries successfully', async () => {
     await act(async () => { renderer = create(<ArtistCollectionEditor />); });
