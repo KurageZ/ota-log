@@ -297,13 +297,17 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
 
   const currentItem = displayItems[clampIndex(currentIndex)] ?? null;
   const hasDetails = Boolean(getDetailSummary && renderDetails);
+  // The fullscreen modal must not inherit the presenting screen's navigation-bar inset.
+  const modalTopInset = Platform.OS === 'ios'
+    ? initialWindowMetrics?.insets.top ?? insets.top
+    : insets.top;
   const modalBottomInset = Platform.OS === 'ios'
     ? initialWindowMetrics?.insets.bottom ?? insets.bottom
     : insets.bottom;
   const expandedSheetHeight = Math.min(
     Math.max(300, screenHeight * 0.46),
     screenHeight
-      - insets.top
+      - modalTopInset
       - modalBottomInset
       - HEADER_HEIGHT
       - FOOTER_ACTION_GAP
@@ -582,8 +586,8 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
           testID="image-viewer-header-controls"
           pointerEvents={!showOpeningTransition && controlsVisible ? 'auto' : 'none'}
           style={{
-            paddingTop: insets.top + 6,
-            minHeight: insets.top + HEADER_HEIGHT,
+            paddingTop: modalTopInset + (Platform.OS === 'ios' ? 0 : 6),
+            minHeight: modalTopInset + (Platform.OS === 'ios' ? 40 : HEADER_HEIGHT),
             paddingHorizontal: 16,
             flexDirection: 'row',
             alignItems: 'center',
@@ -595,7 +599,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
             pointerEvents="none"
             style={{
               position: 'absolute',
-              top: insets.top + 6,
+              top: modalTopInset + (Platform.OS === 'ios' ? 0 : 6),
               right: 0,
               bottom: 0,
               left: 0,
@@ -676,7 +680,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     headerAnimatedStyle,
     handleTransitionCoverError,
     handleTransitionCoverLoad,
-    insets.top,
+    modalTopInset,
     displayItems,
     isFavorite,
     onClose,

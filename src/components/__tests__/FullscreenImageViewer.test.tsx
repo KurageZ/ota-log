@@ -373,6 +373,28 @@ describe('FullscreenImageViewer opening transition', () => {
     expect(StyleSheet.flatten(footerControls.props.style).paddingBottom).toBe(26);
   });
 
+  test('keeps fullscreen header controls clear of the window cutout regardless of the presenting navigation bar', () => {
+    const renderViewer = () => (
+      <FullscreenImageViewer
+        visible
+        items={[{ id: 'cheki-1', photoUri: 'file:///cheki-1.jpg' }]}
+        selectedId="cheki-1"
+        onClose={jest.fn()}
+      />
+    );
+
+    act(() => { renderer = create(renderViewer()); });
+    const getHeaderStyle = () => StyleSheet.flatten(
+      renderer.root.findByProps({ testID: 'image-viewer-header-controls' }).props.style,
+    );
+    expect(getHeaderStyle()).toEqual(expect.objectContaining({ paddingTop: 59, minHeight: 99 }));
+
+    mockSafeAreaInsets = { top: 155, right: 0, bottom: 83, left: 0 };
+    act(() => renderer.update(renderViewer()));
+
+    expect(getHeaderStyle()).toEqual(expect.objectContaining({ paddingTop: 59, minHeight: 99 }));
+  });
+
   test('keeps the collapsed details pill at the same height inside native tabs', () => {
     const renderViewer = () => (
       <FullscreenImageViewer
