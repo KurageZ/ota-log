@@ -1,5 +1,5 @@
 import { DEFAULT_CHEKI_SPEC, fitChekiSpec } from '../domain/chekiSpec';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Cheki } from '../types/models';
 import { useAppTheme } from '../theme/appTheme';
 import { withAlpha } from '../utils/color';
@@ -68,11 +68,10 @@ export function ChekiStackPreviewCard({
   const { colors, isDark } = useAppTheme();
   const hasCardChrome = chrome === 'card';
   const thumbnailShadow = {
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-    elevation: 1,
+    ...Platform.select({
+      android: { elevation: 1 },
+      default: { boxShadow: `0 2px 3px ${withAlpha(colors.shadow, 0.12)}` },
+    }),
   };
   const canPress = typeof onPress === 'function';
   const fallbackCardWidth = Math.max(

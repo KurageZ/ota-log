@@ -1,7 +1,7 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { FlatList, ImageBackground, Text, View } from 'react-native';
+import { FlatList, Image, Text, View } from 'react-native';
 
 import { router } from 'expo-router';
 import ArtistDetailScreen from '../../../app/artists/[id]/index';
@@ -165,10 +165,10 @@ jest.mock('../BottomSheetDialog', () => {
   };
 });
 
-function hasAncestorOfType(node: ReactTestInstance, type: unknown) {
+function hasAncestorWithTestID(node: ReactTestInstance, testID: string) {
   let parent = node.parent;
   while (parent) {
-    if (parent.type === type) return true;
+    if (parent.props.testID === testID) return true;
     parent = parent.parent;
   }
   return false;
@@ -288,7 +288,11 @@ describe('ArtistDetailScreen background layout', () => {
     );
     expect(headerRows).toHaveLength(1);
     expect(headerRows[0].props.style.paddingTop).toBe(52);
-    expect(renderer.root.findAllByType(ImageBackground).length).toBeGreaterThan(0);
+    const hero = renderer.root.findByProps({ testID: 'artist-hero-background' });
+    expect(hero.props.accessibilityIgnoresInvertColors).toBe(true);
+    const backgroundImage = hero.findByType(Image);
+    expect(backgroundImage.props.resizeMode).toBe('cover');
+    expect(backgroundImage.props.style).toMatchObject({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 });
   });
 
   test('keeps the backdrop fixed and presents more attributes in a bottom sheet', async () => {
@@ -299,7 +303,7 @@ describe('ArtistDetailScreen background layout', () => {
     });
 
     const collapsedBackdropHeights = renderer.root
-      .findAllByType(ImageBackground)
+      .findAllByProps({ testID: 'artist-hero-background' })
       .map((node) => node.props.style.height);
 
     const moreButtons = renderer.root.findAllByProps({ accessibilityLabel: '更多' });
@@ -311,7 +315,7 @@ describe('ArtistDetailScreen background layout', () => {
     });
 
     const expandedBackdropHeights = renderer.root
-      .findAllByType(ImageBackground)
+      .findAllByProps({ testID: 'artist-hero-background' })
       .map((node) => node.props.style.height);
     expect(expandedBackdropHeights).toEqual(collapsedBackdropHeights);
 
@@ -319,13 +323,13 @@ describe('ArtistDetailScreen background layout', () => {
       (node) => node.props.testID === 'artist-attributes-sheet',
     );
     expect(sheets).toHaveLength(1);
-    expect(sheets.every((node) => !hasAncestorOfType(node, ImageBackground))).toBe(true);
+    expect(sheets.every((node) => !hasAncestorWithTestID(node, 'artist-hero-background'))).toBe(true);
 
     const attributeCards = sheets[0].findAllByType(View).filter(
       (node) => node.props.testID === 'artist-attributes-card',
     );
     expect(attributeCards).toHaveLength(1);
-    expect(attributeCards.every((node) => !hasAncestorOfType(node, ImageBackground))).toBe(true);
+    expect(attributeCards.every((node) => !hasAncestorWithTestID(node, 'artist-hero-background'))).toBe(true);
 
     const historyCards = sheets[0].findAllByType(View).filter(
       (node) => node.props.testID === 'artist-history-card',
@@ -354,7 +358,7 @@ describe('ArtistDetailScreen background layout', () => {
     expect(detailsRegions).toHaveLength(0);
     expect(heroContents.every((node) => node.props.style.paddingBottom === 8)).toBe(true);
     expect(heroContents.every((node) => node.props.style.transform?.[0]?.translateY === -96)).toBe(true);
-    expect(renderer.root.findAllByType(ImageBackground).every(
+    expect(renderer.root.findAllByProps({ testID: 'artist-hero-background' }).every(
       (node) => node.props.style.transform == null,
     )).toBe(true);
 
@@ -376,7 +380,7 @@ describe('ArtistDetailScreen background layout', () => {
     expect(listBeforeSwitch.props.stickyHeaderIndices).toEqual([1]);
     expect(listBeforeSwitch.props.data[0]).toEqual({ type: 'tabs', key: 'tabs' });
     expect(listBeforeSwitch.props.removeClippedSubviews).toBe(false);
-    const heroBeforeSwitch = renderer.root.findByType(ImageBackground);
+    const heroBeforeSwitch = renderer.root.findByProps({ testID: 'artist-hero-background' });
     expect(nativeSegmentedControls.every(
       (node) => node.props.values.join('|') === '活动 · 0|拍立得 · 0',
     )).toBe(true);
@@ -401,7 +405,7 @@ describe('ArtistDetailScreen background layout', () => {
     expect(switchedSegmentedControls[0]).toBe(eventsSegmentedControl);
     expect(switchedSegmentedControls[0].props.selectedIndex).toBe(1);
     expect(renderer.root.findByType(FlatList)).toBe(listBeforeSwitch);
-    expect(renderer.root.findByType(ImageBackground)).toBe(heroBeforeSwitch);
+    expect(renderer.root.findByProps({ testID: 'artist-hero-background' })).toBe(heroBeforeSwitch);
 
     await act(async () => {
       switchedSegmentedControls[0].props.onChange({
@@ -409,7 +413,7 @@ describe('ArtistDetailScreen background layout', () => {
       });
     });
     expect(eventsSegmentedControl!.props.selectedIndex).toBe(0);
-    expect(renderer.root.findByType(ImageBackground)).toBe(heroBeforeSwitch);
+    expect(renderer.root.findByProps({ testID: 'artist-hero-background' })).toBe(heroBeforeSwitch);
   });
 
   test.each([false, true])('pins below the navigation bar without replacing the control (embedded: %s)', async (embedded) => {

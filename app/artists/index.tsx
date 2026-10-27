@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { ArtistCollectionsScreen } from '../../src/screens/ArtistCollectionsScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -492,11 +493,10 @@ export default function ArtistsScreen() {
                   borderBottomLeftRadius: isLast ? 18 : 0,
                   borderBottomRightRadius: isLast ? 18 : 0,
                   overflow: 'hidden',
-                  shadowColor: index === 0 ? '#000' : undefined,
-                  shadowOffset: index === 0 ? { width: 0, height: 2 } : undefined,
-                  shadowOpacity: index === 0 ? 0.06 : 0,
-                  shadowRadius: index === 0 ? 8 : 0,
-                  elevation: index === 0 ? 2 : 0,
+                  ...Platform.select({
+                    android: { elevation: index === 0 ? 2 : 0 },
+                    default: { boxShadow: index === 0 ? '0 2px 8px rgba(0, 0, 0, 0.06)' : undefined },
+                  }),
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center',

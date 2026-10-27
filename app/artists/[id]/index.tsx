@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  ImageBackground,
+  Image,
   Linking,
   Platform,
   Pressable,
@@ -1020,11 +1020,16 @@ export function ArtistDetailScreen({
         {hasBackground ? (
           <View>
             <View style={{ backgroundColor: pageBackgroundColor, marginBottom: -ARTIST_HERO_CONTENT_OFFSET }}>
-              <ImageBackground
-                source={{ uri: artist.background_uri! }}
-                resizeMode="cover"
+              <View
+                testID="artist-hero-background"
+                accessibilityIgnoresInvertColors
                 style={{ width: '100%', height: heroDisplayHeight }}
               >
+                <Image
+                  source={{ uri: artist.background_uri! }}
+                  resizeMode="cover"
+                  style={StyleSheet.absoluteFill}
+                />
                 <LinearGradient
                   colors={backdropPalette.heroOverlayTopColors}
                   locations={[0, 0.28, 1]}
@@ -1102,7 +1107,7 @@ export function ArtistDetailScreen({
                     {renderMetaToggle(true)}
                   </View>
                 </View>
-              </ImageBackground>
+              </View>
             </View>
             <View style={{ backgroundColor: 'transparent' }}>
               <View

@@ -570,11 +570,10 @@ export default function CalendarScreen() {
           top: (43 - frontSize.height) / 2,
           ...frontSize,
           borderRadius: 5,
-          shadowColor: colors.shadow,
-          shadowOffset: { width: 0, height: 5 },
-          shadowOpacity: 0.18,
-          shadowRadius: 8,
-          elevation: 3,
+          ...Platform.select({
+            android: { elevation: 3 },
+            default: { boxShadow: `0 5px 8px ${withAlpha(colors.shadow, 0.18)}` },
+          }),
           transform: [{ rotate: isNoPhotoOnly ? '5deg' : '-6deg' }],
         }}>
           {imageSource ? (

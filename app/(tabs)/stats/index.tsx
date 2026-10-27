@@ -1,3 +1,4 @@
+import { withAlpha } from '../../../src/utils/color';
 import { TrendBarChart } from '../../../src/components/TrendBarChart';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -193,11 +194,10 @@ function StatBox({
         paddingHorizontal: 6,
         backgroundColor: backgroundColor ?? colors.card,
         borderRadius: 16,
-        shadowColor: colors.shadow,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.07,
-        shadowRadius: 6,
-        elevation: 2,
+        ...Platform.select({
+          android: { elevation: 2 },
+          default: { boxShadow: `0 2px 6px ${withAlpha(colors.shadow, 0.07)}` },
+        }),
       }}
     >
       <Text style={{ fontSize: compact ? 24 : 28, lineHeight: compact ? 26 : 32, fontWeight: '900', color: colors.heading }}>

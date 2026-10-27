@@ -1,3 +1,4 @@
+import { withAlpha } from '../utils/color';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -724,11 +725,10 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
               backgroundColor: sheetBackgroundColor,
               borderWidth: 1,
               borderColor: sheetBorderColor,
-              shadowColor: colors.shadow,
-              shadowOffset: { width: 0, height: 12 },
-              shadowOpacity: 0.24,
-              shadowRadius: 22,
-              elevation: 10,
+              ...Platform.select({
+                android: { elevation: 10 },
+                default: { boxShadow: `0 12px 22px ${withAlpha(colors.shadow, 0.24)}` },
+              }),
               ...footerAnimatedStyle,
               opacity: showOpeningTransition ? 0 : footerAnimatedStyle.opacity,
             }}

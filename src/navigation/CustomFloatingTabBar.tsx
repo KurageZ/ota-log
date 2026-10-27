@@ -85,7 +85,7 @@ function FloatingTabBarItem({
         { scale: interpolate(focusProgress, [0, 1], [1, 1.08]) },
       ],
     };
-  }, [routeIndex]);
+  });
 
   return (
     <View
@@ -234,7 +234,7 @@ export function CustomFloatingTabBar({ state, descriptors, emitter, navigateToTa
         ),
       },
     ],
-  }), [shellBottomOffset, shellHeight, usesLiquidGlass]);
+  }));
 
   const activePillStyle = useAnimatedStyle(() => {
     if (!slotWidth || !pillWidth) {
@@ -251,7 +251,7 @@ export function CustomFloatingTabBar({ state, descriptors, emitter, navigateToTa
       opacity: 1,
       transform: [{ translateX }],
     };
-  }, [pillWidth, slotWidth]);
+  });
 
   const shellContent = (
     <>
