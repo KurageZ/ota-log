@@ -2,7 +2,7 @@ import { ArtistCollectionsScreen } from '../../screens/ArtistCollectionsScreen';
 import { OshiAvatar } from '../Oshi';
 import { TrendBarChart } from '../TrendBarChart';
 import React from 'react';
-import { Text, TextInput, TouchableOpacity } from 'react-native';
+import { Platform, Text, TextInput, TouchableOpacity } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Stack, router } from 'expo-router';
 import ArtistCollectionEditor from '../../screens/ArtistCollectionEditor';
@@ -48,7 +48,7 @@ jest.mock('../../utils/failureAlert', () => ({ showOperationFailedAlert: jest.fn
 describe('artist collection screens', () => {
   let renderer: ReactTestRenderer;
   beforeEach(() => { jest.clearAllMocks(); });
-  afterEach(() => { if (renderer) act(() => renderer.unmount()); });
+  afterEach(() => { if (renderer) act(() => renderer.unmount()); jest.restoreAllMocks(); });
 
   test('whole card contains preview, count and navigation', async () => {
     await act(async () => { renderer = create(<ArtistCollectionsScreen embedded />); });
@@ -85,6 +85,24 @@ describe('artist collection screens', () => {
     await act(async () => { await save(); });
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '我的标签', ['person']);
     expect(router.replace).toHaveBeenCalledWith('/artist-collections/collection');
+  });
+
+  test('Android creation returns to the previous screen and stays locked while leaving', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await act(async () => { renderer = create(<ArtistCollectionEditor />); });
+    act(() => {
+      renderer.root.findByType(TextInput).props.onChangeText('我的标签');
+      renderer.root.findByType(ArtistSearchPicker).props.onSelectArtist(mockArtist);
+    });
+    const save = renderer.root.findByType(Stack.Screen).props.options.headerRight().props.onPress;
+    await act(async () => { await save(); });
+    expect(mockDb.artistCollections.save).toHaveBeenCalledWith(null, '我的标签', ['person']);
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(renderer.root.findByType(Stack.Screen).props.options.headerRight().props.disabled).toBe(true);
+    await act(async () => { await save(); });
+    expect(mockDb.artistCollections.save).toHaveBeenCalledTimes(1);
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 
   test('drilldown preserves date range and includes automatically resolved members', async () => {

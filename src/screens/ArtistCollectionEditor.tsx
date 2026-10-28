@@ -47,10 +47,12 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
     busy.current = true; setSaving(true);
     try {
       const savedId = await db.artistCollections.save(id ?? null, name, selectedIds);
-      if (id) router.back();
+      if (id || Platform.OS === 'android') router.back();
       else router.replace(`/artist-collections/${savedId}`);
-    } catch (err) { showOperationFailedAlert('保存标签失败', '请检查名称并重试。', err); }
-    finally { busy.current = false; setSaving(false); }
+    } catch (err) {
+      busy.current = false; setSaving(false);
+      showOperationFailedAlert('保存标签失败', '请检查名称并重试。', err);
+    }
   };
   const remove = () => Alert.alert('删除标签？', '艺人、活动和拍立得记录都会保留。', [
     { text: '取消', style: 'cancel' },
