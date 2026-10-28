@@ -1,0 +1,15 @@
+import groovy.json.JsonSlurper
+
+def credentials = new JsonSlurper().parse(rootProject.file('../credentials.json')).android.keystore
+
+android {
+    signingConfigs {
+        release {
+            storeFile rootProject.file("../${credentials.keystorePath}")
+            storePassword credentials.keystorePassword
+            keyAlias credentials.keyAlias
+            keyPassword credentials.keyPassword
+        }
+    }
+    buildTypes.release.signingConfig signingConfigs.release
+}

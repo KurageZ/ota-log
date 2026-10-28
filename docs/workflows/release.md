@@ -34,3 +34,9 @@
 - 发版提交只包含发版相关文件，不吸收无关工作区改动。
 - 有未提交原型、临时脚本或本地排查文件时，先确认是否属于本次发版范围。
 - tag 只在 release commit 成功后创建。
+
+## 本地 Android APK
+
+- 运行 `rtk proxy ./scripts/build-android-release.sh`，同步 production 原生配置、编译仅含 `arm64-v8a` 的 release APK，并保存为 `release/otalog_v<版本>.apk`。版本号读取 `app.json` 的 `expo.version`，例如 `release/otalog_v2.2.0.apk`；目录自动创建，同版本产物覆盖同名文件，APK 不纳入 Git。
+- 本机需安装项目依赖、Java、Android SDK 和 `rtk`。SDK 路径优先使用 `ANDROID_HOME`，其次是 `ANDROID_SDK_ROOT`，默认使用 macOS 的 `~/Library/Android/sdk`。
+- release 使用 EAS 的 Android 正式签名。首次在本机配置时，通过 `eas credentials -p android` 选择 production，再选择 `credentials.json` 下载凭据。`credentials.json` 和 `credentials/` 已排除在 Git 之外，须妥善保管；缺少凭据时脚本会停止，不会回退到 debug 签名。

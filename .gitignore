@@ -32,6 +32,8 @@ yarn-error.*
 
 # local env files
 .env*.local
+/credentials.json
+/credentials/
 /build_apk.sh
 /scripts/deploy-website.sh
 /release/
