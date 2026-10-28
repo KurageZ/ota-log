@@ -1,0 +1,38 @@
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{font-family:'PingFang SC','Hiragino Sans GB',sans-serif;color:#14232d;background:#f6f4ef;-webkit-font-smoothing:antialiased}
+.orb{position:absolute;width:1260px;height:1260px;background:#e7edf3;border-radius:50%;top:1470px;left:330px;z-index:0}
+.masthead{position:absolute;top:92px;left:94px;right:94px;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:22px;font-size:44px;font-weight:650;letter-spacing:-1px}
+.brand img{height:70px;width:70px;border-radius:18px}
+.category{font-size:27px;letter-spacing:5px;font-weight:600;color:#617080}
+.copy{position:absolute;left:94px;right:80px;top:229px;z-index:1}
+h1{font-size:106px;line-height:1.24;letter-spacing:-4px;font-weight:750;margin:0}
+h1 span{display:block;white-space:nowrap}
+h1 span:last-child{color:#0b63f6}
+p{font-size:36px;line-height:1.55;letter-spacing:1px;color:#64707a;margin:40px 0 0}
+.device-shell{position:absolute;z-index:2;left:calc(50% - 478px);top:692px;width:956px;padding:10px;background:#22282d;border-radius:94px;box-shadow:0 25px 70px #26374626,0 5px 9px #1c263130}
+.screen{display:block;width:936px;height:auto;border-radius:84px}
+footer{position:absolute;bottom:43px;left:94px;right:94px;display:flex;justify-content:space-between;align-items:center;font-size:22px;letter-spacing:4px;font-weight:600;color:#73808a}
+.night{background:#142b3b;color:#f8f4ec}.night .orb{background:#24465c}.night p{color:#becfda}.night h1 span:last-child{color:#a6caff}.night .category,.night footer{color:#adc1cf}.night .device-shell{box-shadow:0 24px 90px #0005;background:#24323c}
+.rose{background:#f5eeea}.rose .orb{background:#ecd6d0}.rose h1 span:last-child{color:#b4524a}
+.blue{background:#edf3fa}.blue .orb{background:#d6e4f5}
+
+/* Duo assets retain each captured display's original aspect ratio. */
+.duo-outer .masthead{top:58px;left:80px;right:80px}
+.duo-outer .copy{top:172px;left:80px;right:80px}
+.duo-outer h1{font-size:96px;line-height:1.17;letter-spacing:-3px}
+.duo-outer p{font-size:32px;margin-top:25px}
+.duo-outer .device-shell{top:534px;left:calc(50% - 474px);width:948px;padding:8px;border-radius:36px}
+.duo-outer .screen{width:932px;border-radius:28px}
+.duo-outer .orb{top:850px;left:400px}
+.duo-outer footer{bottom:31px;left:80px;right:80px;font-size:18px}
+.duo-inner .masthead{top:80px;left:112px;right:112px}
+.duo-inner .brand{font-size:48px}.duo-inner .brand img{width:76px;height:76px}
+.duo-inner .category{font-size:30px}
+.duo-inner .copy{top:215px;left:112px;right:112px}
+.duo-inner h1{font-size:112px;line-height:1.2;letter-spacing:-3px}
+.duo-inner p{font-size:40px;margin-top:28px}
+.duo-inner .device-shell{top:650px;left:calc(50% - 736px);width:1472px;padding:12px;border-radius:48px}
+.duo-inner .screen{width:1448px;border-radius:36px}
+.duo-inner .orb{top:1250px;left:500px;width:1800px;height:1800px}
+.duo-inner footer{left:112px;right:112px;bottom:43px;font-size:23px}

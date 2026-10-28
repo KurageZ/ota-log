@@ -16,6 +16,7 @@
 
 - 开始前打开 App Store Connect 的实际截图栏位，并对照 [Apple 当前截图规格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) 确认尺寸。不能根据设备名称猜尺寸，也不能把一个栏位接受的尺寸上传到另一个栏位。
 - 当前已经验证的竖屏导出规格：iPhone 6.5 英寸为 `1284 × 2778`，iPhone 6.9 英寸为 `1320 × 2868`，iPad 13 英寸为 `2064 × 2752`。如果 App Store Connect 显示不同要求，以当时页面和 Apple 官方文档为准，并更新配置和本文档。
+- iPhone Duo 在 App Store Connect 使用一个内外屏共用的截图栏位；2026-10-28 已实际核对竖向外屏 `1398 × 2034`、竖向内屏 `2007 × 2853` 及其横向尺寸均被接受，单栏位最多 10 张。以提交时的实际栏位为准。
 - `app.json` 中 `ios.supportsTablet` 为 `true`，因此需要准备 iPad 截图。关闭 iPad 支持属于产品和发版决策，不能为了省略截图临时修改。
 - 优先从最终提审构建采集。使用 Debug 构建时，必须记录该限制，并在提交前确认提审构建的界面、图标、功能和截图一致。
 - 只使用以 `ota-log Store ` 开头的专用空模拟器。不得向用户日常模拟器、真机或已有业务数据库写入演示数据。
