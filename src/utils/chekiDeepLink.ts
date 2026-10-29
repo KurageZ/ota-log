@@ -19,6 +19,7 @@ export const CHEKI_DEEP_LINK_PARAM_KEYS = [
   'endDate',
   'preset',
   'browse',
+  'filters',
 ] as const;
 
 type ChekiDeepLinkParamKey = typeof CHEKI_DEEP_LINK_PARAM_KEYS[number];
@@ -109,7 +110,9 @@ export function buildChekiDeepLinkState(
   const date = clearsDate ? null : parseDateFilter(params);
   const browse = firstParam(params.browse);
   const requestedMode = browse === 'album' || browse === 'record' ? browse : null;
+  const replacesAllFilters = firstParam(params.filters) === 'replace';
   const hasDeepLink = artistIds.length > 0
+    || replacesAllFilters
     || eventId !== null
     || date !== null
     || preset === 'all'
@@ -120,7 +123,7 @@ export function buildChekiDeepLinkState(
   // Exact event filtering currently belongs to Record mode and takes precedence
   // over a conflicting explicit browse request.
   const targetMode: ChekiBrowseMode = eventId ? 'record' : requestedMode ?? previousMode;
-  const replacesFilters = artistIds.length > 0 || eventId !== null || date !== null;
+  const replacesFilters = replacesAllFilters || artistIds.length > 0 || eventId !== null || date !== null;
   if (!replacesFilters) {
     return {
       hasDeepLink: true,

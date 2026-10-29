@@ -5,6 +5,21 @@ import {
 } from '../chekiDeepLink';
 
 describe('buildChekiDeepLinkState', () => {
+  it.each(['album', 'record'] as const)('replaces stale artist filters for all-time stats in %s mode', (mode) => {
+    expect(buildChekiDeepLinkState({ preset: 'all', filters: 'replace' }, mode)).toEqual({
+      hasDeepLink: true,
+      targetMode: mode,
+      filterAction: 'replace',
+      filters: expect.objectContaining({ artistIds: [], date: null }),
+    });
+    expect(buildChekiDeepLinkState({ preset: 'all', filters: 'replace', artist_id: 'artist-2' }, mode)).toEqual({
+      hasDeepLink: true,
+      targetMode: mode,
+      filterAction: 'replace',
+      filters: expect.objectContaining({ artistIds: ['artist-2'], date: null }),
+    });
+  });
+
   it('applies shared stats filters to the previous album mode', () => {
     const result = buildChekiDeepLinkState({
       artist_id: 'artist-1',
@@ -112,6 +127,7 @@ describe('buildChekiDeepLinkState', () => {
       endDate: '',
       preset: '',
       browse: '',
+      filters: '',
     });
   });
 

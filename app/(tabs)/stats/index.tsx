@@ -646,7 +646,7 @@ export default function StatsScreen() {
   }, [router, periodParams]);
 
   const goToCheki = useCallback((extra: Record<string, string> = {}) => {
-    router.push({ pathname: '/cheki', params: { ...periodParams(), ...extra } });
+    router.push({ pathname: '/cheki', params: { ...periodParams(), ...extra, filters: 'replace' } });
   }, [router, periodParams]);
 
   const applyPeriod = useCallback((next: StatsDateRange) => {
