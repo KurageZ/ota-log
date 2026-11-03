@@ -47,6 +47,8 @@ publishing/app-store/screenshots/YYYY-MM-DD/
 
 图片、数据库、生成配置、预览和 ZIP 由根 `.gitignore` 排除，只保存在本地。脚本、模板、README 和本工作流可以提交。需要长期保存成品时另行备份 ZIP；仅克隆 Git 仓库无法恢复被忽略的素材。
 
+本次保存例外：2026-11-03 用户明确授权将 [2026-10-29 新功能演示](../../publishing/app-store/screenshots/2026-10-29/README.md)的三张 `ready/zh-Hans/iphone/` 成品图纳入 Git。该例外仅限当次 README 列出的三个文件，其他截图、素材、数据库、QA 产物和 ZIP 仍按上述规则排除。
+
 ## 生成步骤
 
 ### 1. 确认版本和截图槽位
