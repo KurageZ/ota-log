@@ -6,11 +6,17 @@ import {
   Image,
   Keyboard,
   Linking,
+  Platform,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { NativeTextToolbar } from '../../src/components/native-text-toolbar';
+import { MenuCard, MenuRowSeparator } from '../../src/components/SettingsMenu';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppSwitch } from '../../src/components/AppSwitch';
+import { ReadingContainer } from '../../src/components/adaptive/AppContainers';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,18 +27,31 @@ import { useAppTheme } from '../../src/theme/appTheme';
 import { loadWeiboCookie } from '../../src/utils/weibo/cookieStore';
 import {
   fetchWeiboFollowingPage,
+  fetchLoggedInWeiboUrl,
   type WeiboFollowingUser,
 } from '../../src/utils/weibo/fetchFollowing';
 import { cleanOfficialSuffix, fetchWeiboUser } from '../../src/utils/weibo/fetchUser';
 import { findExistingWeiboUserIds } from '../../src/utils/weibo/importFollowing';
 import { showFailureAlert } from '../../src/utils/failureAlert';
 
+type AccountSource = 'account' | 'last' | 'other';
+
+const LAST_URL_KEY = 'weiboFollowing.lastUrl';
+
 export default function WeiboFollowingScreen() {
   const db = useDB();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const [initialized, setInitialized] = useState(false);
   const [url, setUrl] = useState('');
+  const [lastUrl, setLastUrl] = useState('');
+  const [source, setSource] = useState<AccountSource | null>(null);
+  const [showingResults, setShowingResults] = useState(false);
+  const [filterMutual, setFilterMutual] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState('');
+  const requestInFlight = useRef(false);
   const [cookie, setCookie] = useState('');
+  const [queriedCookie, setQueriedCookie] = useState<string | null>(null);
   const [users, setUsers] = useState<WeiboFollowingUser[]>([]);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -48,27 +67,46 @@ export default function WeiboFollowingScreen() {
   const [importing, setImporting] = useState(false);
   const canLoadMoreRef = useRef(false);
 
+  const activeSource = source ?? (cookie ? 'account' : lastUrl ? 'last' : 'other');
+
+  const canFilterMutual = queriedCookie === cookie;
+  const filteringMutual = filterMutual && canFilterMutual;
+  const visibleUsers = useMemo(
+    () => filteringMutual ? users.filter((user) => !user.isMutual) : users,
+    [filteringMutual, users],
+  );
+  const visibleIds = useMemo(() => new Set(visibleUsers.map((user) => user.id)), [visibleUsers]);
+
   const existingUserIds = useMemo(
     () => findExistingWeiboUserIds(users, artists),
     [artists, users],
   );
   const selectedCount = useMemo(
-    () => [...selectedUserIds].filter((id) => !existingUserIds.has(id)).length,
-    [existingUserIds, selectedUserIds],
+    () => [...selectedUserIds].filter((id) => !existingUserIds.has(id) && visibleIds.has(id)).length,
+    [existingUserIds, selectedUserIds, visibleIds],
   );
   const favoriteCount = useMemo(
-    () => [...favoriteUserIds].filter((id) => selectedUserIds.has(id)).length,
-    [favoriteUserIds, selectedUserIds],
+    () => [...favoriteUserIds].filter((id) => selectedUserIds.has(id) && visibleIds.has(id) && !existingUserIds.has(id)).length,
+    [favoriteUserIds, selectedUserIds, visibleIds, existingUserIds],
   );
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void Promise.all([loadWeiboCookie(), db.artists.findAll()]).then(([nextCookie, nextArtists]) => {
-        if (!active) return;
-        setCookie(nextCookie);
-        setArtists(nextArtists);
-      });
+      void Promise.all([loadWeiboCookie(), db.artists.findAll(), AsyncStorage.getItem(LAST_URL_KEY)])
+        .then(([nextCookie, nextArtists, savedUrl]) => {
+          if (!active) return;
+          setCookie(nextCookie);
+          setArtists(nextArtists);
+          setLastUrl(savedUrl ?? '');
+        })
+        .catch((error) => {
+          if (!active) return;
+          showFailureAlert({ title: '读取账号状态失败', reason: String(error), nextStep: '可重新进入页面，或输入其他账号的链接。' });
+        })
+        .finally(() => {
+          if (active) setInitialized(true);
+        });
       return () => {
         active = false;
       };
@@ -79,8 +117,8 @@ export default function WeiboFollowingScreen() {
     if (kind === 'captcha') {
       showFailureAlert({
         title: '需要微博登录',
-        reason: '微博拒绝了关注列表请求，当前登录状态可能不存在或已经失效。',
-        nextStep: '请重新登录微博，再返回此页面查询。',
+        reason: '微博要求登录或安全验证，也可能暂时限制了访问。',
+        nextStep: '请稍后重试；也可打开微博登录页完成验证，再返回继续。',
         buttons: [
           { text: '取消', style: 'cancel' },
           { text: '去登录', onPress: () => router.push('/weibo') },
@@ -102,21 +140,21 @@ export default function WeiboFollowingScreen() {
   }, []);
 
   const handleSearch = useCallback(async () => {
-    const trimmed = url.trim();
-    if (!trimmed || loading || importing) return;
+    let trimmed = activeSource === 'last' ? lastUrl : url.trim();
+    if ((activeSource !== 'account' && !trimmed) || requestInFlight.current || importing) return;
+    requestInFlight.current = true;
 
     Keyboard.dismiss();
     setLoading(true);
-    setUsers([]);
-    setOwnerName('');
-    setSearchedUrl('');
-    setFollowingCount(null);
-    setHasMore(false);
-    setSelectedUserIds(new Set());
-    setFavoriteUserIds(new Set());
-    canLoadMoreRef.current = false;
-
     try {
+      if (activeSource === 'account') {
+        const account = await fetchLoggedInWeiboUrl(cookie);
+        if (!account.ok) {
+          showQueryFailure(account.kind, account.message);
+          return;
+        }
+        trimmed = account.url;
+      }
       const [profile, following] = await Promise.all([
         fetchWeiboUser(trimmed, cookie),
         fetchWeiboFollowingPage({ userUrl: trimmed, cookie, page: 1 }),
@@ -128,6 +166,17 @@ export default function WeiboFollowingScreen() {
       }
 
       setUsers(following.users);
+      setQueriedCookie(cookie);
+      setSelectedUserIds(new Set());
+      setFavoriteUserIds(new Set());
+      setLoadMoreError('');
+      canLoadMoreRef.current = false;
+      setLastUrl(trimmed);
+      try {
+        await AsyncStorage.setItem(LAST_URL_KEY, trimmed);
+      } catch (error) {
+        showFailureAlert({ title: '保存上次链接失败', reason: String(error), nextStep: '本次查询不受影响，下次可手动输入链接。' });
+      }
       setOwnerName(profile.ok ? profile.screen_name : '该用户');
       setSearchedUrl(trimmed);
       setContainerId(following.containerId);
@@ -135,10 +184,14 @@ export default function WeiboFollowingScreen() {
       const nextFollowingCount = profile.ok ? profile.following_count : null;
       setFollowingCount(nextFollowingCount);
       setHasMore(following.hasMore);
+      setShowingResults(true);
+    } catch (error) {
+      showQueryFailure('error', String(error));
     } finally {
+      requestInFlight.current = false;
       setLoading(false);
     }
-  }, [cookie, importing, loading, showQueryFailure, url]);
+  }, [activeSource, cookie, importing, lastUrl, showQueryFailure, url]);
 
   const toggleUser = useCallback((id: string) => {
     if (existingUserIds.has(id) || importing) return;
@@ -167,9 +220,9 @@ export default function WeiboFollowingScreen() {
   }, [existingUserIds, favoriteUserIds, importing, selectedUserIds]);
 
   const handleImport = useCallback(async () => {
-    if (selectedCount === 0 || importing) return;
+    if (selectedCount === 0 || importing || requestInFlight.current) return;
 
-    const selectedUsers = users.filter(
+    const selectedUsers = visibleUsers.filter(
       (user) => selectedUserIds.has(user.id) && !existingUserIds.has(user.id),
     );
     if (selectedUsers.length === 0) return;
@@ -249,14 +302,18 @@ export default function WeiboFollowingScreen() {
     importing,
     selectedCount,
     selectedUserIds,
-    users,
+    visibleUsers,
   ]);
 
   const handleLoadMore = useCallback(async () => {
-    if (!searchedUrl || !containerId || !hasMore || loadingMore || importing) return;
+    if (!showingResults || !searchedUrl || !containerId || !hasMore || requestInFlight.current || importing) return;
+    requestInFlight.current = true;
+    setLoadMoreError('');
     setLoadingMore(true);
 
     try {
+      // Keep consecutive page requests apart instead of hammering the endpoint.
+      await new Promise((resolve) => setTimeout(resolve, 800));
       const result = await fetchWeiboFollowingPage({
         userUrl: searchedUrl,
         cookie,
@@ -264,7 +321,9 @@ export default function WeiboFollowingScreen() {
         containerId,
       });
       if (!result.ok) {
-        setHasMore(false);
+        setLoadMoreError(result.kind === 'captcha'
+          ? '微博要求登录或验证，请稍后重试，或重新登录后继续。'
+          : result.message || '加载失败，请重试');
         return;
       }
 
@@ -273,7 +332,10 @@ export default function WeiboFollowingScreen() {
       setUsers((current) => [...current, ...additions]);
       setPage((current) => current + 1);
       setHasMore(result.hasMore && additions.length > 0);
+    } catch (error) {
+      setLoadMoreError(String(error));
     } finally {
+      requestInFlight.current = false;
       setLoadingMore(false);
     }
   }, [
@@ -281,17 +343,17 @@ export default function WeiboFollowingScreen() {
     cookie,
     hasMore,
     importing,
-    loadingMore,
     page,
     searchedUrl,
+    showingResults,
     users,
   ]);
 
   const handleEndReached = useCallback(() => {
-    if (!canLoadMoreRef.current) return;
+    if (!showingResults || !canLoadMoreRef.current || loadMoreError) return;
     canLoadMoreRef.current = false;
     void handleLoadMore();
-  }, [handleLoadMore]);
+  }, [handleLoadMore, loadMoreError, showingResults]);
 
   const renderUser = useCallback(({ item }: { item: WeiboFollowingUser }) => {
     const alreadyExists = existingUserIds.has(item.id);
@@ -410,183 +472,209 @@ export default function WeiboFollowingScreen() {
     toggleUser,
   ]);
 
-  const listHeader = (
-    <>
-      <View
-        style={{
-          margin: 16,
-          padding: 16,
-          borderRadius: 18,
-          backgroundColor: colors.card,
-          shadowColor: colors.shadow,
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 8,
-          elevation: 2,
-        }}
-      >
-        <Text style={{ fontSize: 16, fontWeight: '800', color: colors.heading }}>
-          查询关注列表
+  const controlsDisabled = !initialized || loading || loadingMore || importing;
+  const canRead = activeSource === 'account' ? Boolean(cookie) : activeSource === 'last' ? Boolean(lastUrl) : Boolean(url.trim());
+  const headerAction = showingResults
+    ? {
+        label: importing ? '正在加入' : selectedCount > 0 ? `加入（${selectedCount}）` : '加入',
+        accessibilityLabel: `加入艺人数据库（${selectedCount}，收藏 ${favoriteCount}）`,
+        disabled: selectedCount === 0 || controlsDisabled,
+        onPress: handleImport,
+        tintColor: colors.accent,
+      }
+    : {
+        label: loading ? '读取中' : '读取',
+        accessibilityLabel: '读取关注',
+        disabled: !canRead || controlsDisabled,
+        onPress: handleSearch,
+        tintColor: colors.accent,
+      };
+
+  const listHeader = !initialized ? (
+    <ReadingContainer style={{ paddingVertical: 40 }}>
+      <ActivityIndicator accessibilityLabel="正在读取账号状态" color={colors.accent} />
+    </ReadingContainer>
+  ) : showingResults ? (
+    <ReadingContainer style={{ paddingTop: 20, paddingBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Text style={{ flex: 1, fontSize: 17, fontWeight: '600', color: colors.heading }}>
+          {ownerName} 的关注
         </Text>
-        <Text style={{ marginTop: 6, fontSize: 13, lineHeight: 20, color: colors.textSecondary }}>
-          输入微博用户链接，可查询关注列表并加入到数据库。
-        </Text>
-
-        <View
-          style={{
-            marginTop: 12,
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            borderRadius: 12,
-            backgroundColor: colors.warningSoft,
-          }}
-        >
-          <AppIcon name="info" size={17} color={colors.warning} />
-          <Text style={{ flex: 1, marginLeft: 8, fontSize: 12, lineHeight: 18, color: colors.text }}>
-            受微博限制，部分异常账号可能不会展示，查询结果可能与关注数量不一致，仅供参考。
-          </Text>
-        </View>
-
-        <View
-          style={{
-            marginTop: 16,
-            flexDirection: 'row',
-            alignItems: 'center',
-            minHeight: 48,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: colors.inputBorder,
-            backgroundColor: colors.input,
-          }}
-        >
-          <TextInput
-            value={url}
-            onChangeText={setUrl}
-            placeholder="https://weibo.com/u/1234567890"
-            placeholderTextColor={colors.placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            returnKeyType="search"
-            onSubmitEditing={handleSearch}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              fontSize: 14,
-              color: colors.text,
-            }}
-          />
-          <TouchableOpacity
-            onPress={handlePaste}
-            activeOpacity={0.6}
-            style={{ paddingHorizontal: 14, paddingVertical: 12 }}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.accent }}>粘贴</Text>
-          </TouchableOpacity>
-        </View>
-
         <TouchableOpacity
-          onPress={handleSearch}
-          activeOpacity={0.72}
-          disabled={!url.trim() || loading || importing}
-          style={{
-            marginTop: 12,
-            minHeight: 48,
-            borderRadius: 14,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            backgroundColor: colors.accent,
-            opacity: !url.trim() || loading || importing ? 0.45 : 1,
-          }}
+          accessibilityRole="button"
+          accessibilityLabel="更换账号"
+          disabled={controlsDisabled}
+          onPress={() => setShowingResults(false)}
+          style={{ minHeight: 44, justifyContent: 'center', opacity: controlsDisabled ? 0.45 : 1 }}
         >
-          {loading ? (
-            <ActivityIndicator size="small" color={colors.onAccent} />
-          ) : (
-            <AppIcon name="search" size={18} color={colors.onAccent} />
-          )}
-          <Text style={{ fontSize: 15, fontWeight: '700', color: colors.onAccent }}>
-            {loading ? '正在查询' : '查询关注'}
-          </Text>
+          <Text style={{ fontSize: 13, color: colors.accent }}>更换账号</Text>
         </TouchableOpacity>
-
-        {!cookie ? (
-          <TouchableOpacity
-            activeOpacity={0.65}
-            onPress={() => router.push('/weibo')}
-            style={{
-              marginTop: 14,
-              flexDirection: 'row',
-              alignItems: 'center',
-              padding: 12,
-              borderRadius: 12,
-              backgroundColor: colors.warningSoft,
-            }}
-          >
-            <AppIcon name="login" size={18} color={colors.warning} />
-            <Text style={{ flex: 1, marginLeft: 9, fontSize: 12.5, lineHeight: 18, color: colors.text }}>
-              尚未保存微博登录状态，关注列表可能无法读取。
-            </Text>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.warning }}>去登录</Text>
-          </TouchableOpacity>
-        ) : null}
       </View>
-
-      {searchedUrl ? (
-        <View
-          style={{
-            marginHorizontal: 16,
-            marginTop: 4,
-            marginBottom: 8,
-            flexDirection: 'row',
-            alignItems: 'baseline',
-          }}
+      <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textSecondary }}>
+        已读取 {users.length} 个{filteringMutual ? ` · 已过滤 ${users.length - visibleUsers.length} 个互关` : ''}
+        {followingCount === null ? '' : ` · 微博显示关注 ${followingCount} 个`}
+        {' · '}已存在 {existingUserIds.size} 个
+      </Text>
+      <Text style={{ marginTop: 6, fontSize: 12, lineHeight: 18, color: colors.textSecondary }}>
+        勾选要加入的艺人，点心形可同时收藏。
+      </Text>
+      <View style={{ marginTop: 12, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Text style={{ flex: 1, fontSize: 14, color: colors.text }}>过滤互相关注</Text>
+        <AppSwitch
+          accessibilityLabel="过滤互相关注"
+          value={filteringMutual}
+          onValueChange={setFilterMutual}
+          disabled={importing || !canFilterMutual}
+          trackColor={{ false: colors.inputBorder, true: colors.accent }}
+        />
+      </View>
+      <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textSecondary }}>
+        {canFilterMutual
+          ? '仅隐藏与登录账号明确互关的人。微博可能限制可读取的关注范围。'
+          : '登录状态已变化，请更换账号并重新读取后使用互关过滤。'}
+      </Text>
+      {loadMoreError ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          disabled={controlsDisabled}
+          onPress={() => router.push('/weibo')}
+          style={{ minHeight: 44, justifyContent: 'center' }}
         >
-          <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: colors.heading }}>
-            {ownerName} 的关注
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-            已读取 {users.length} 个
-            {followingCount === null ? '' : ` · 微博显示关注 ${followingCount} 个`}
-            {' · '}已存在 {existingUserIds.size} 个
-          </Text>
+          <Text style={{ fontSize: 13, color: colors.accent }}>登录微博 / 完成验证</Text>
+        </TouchableOpacity>
+      ) : null}
+    </ReadingContainer>
+  ) : (
+    <ReadingContainer style={{ paddingTop: 28, paddingBottom: 20 }}>
+      <Text style={{ fontSize: 21, fontWeight: '600', color: colors.heading }}>读取谁的关注？</Text>
+      <Text style={{ marginTop: 8, marginBottom: 24, fontSize: 13, lineHeight: 20, color: colors.textSecondary }}>
+        选好账号，再勾选想加入的艺人。
+      </Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="选择微博账号">
+        <MenuCard>
+          {([
+            { id: 'account', label: '我的微博', description: cookie ? '使用已保存的登录状态' : '请先登录微博', icon: 'profile', disabled: !cookie },
+            { id: 'last', label: '上次使用的账号', description: lastUrl || '尚无查询记录', icon: 'weibo', disabled: !lastUrl },
+            { id: 'other', label: '其他账号', description: '输入微博主页链接', icon: 'link', disabled: false },
+          ] as const).map((option, index) => (
+            <View key={option.id}>
+              <TouchableOpacity
+                accessibilityRole="radio"
+                accessibilityLabel={option.label}
+                accessibilityState={{ checked: activeSource === option.id, disabled: option.disabled || controlsDisabled }}
+                disabled={option.disabled || controlsDisabled}
+                onPress={() => setSource(option.id)}
+                activeOpacity={0.6}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, opacity: option.disabled || controlsDisabled ? 0.45 : 1 }}
+              >
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' }}>
+                  <AppIcon name={option.icon} size={18} color={colors.textSecondary} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '500', color: colors.text }}>{option.label}</Text>
+                  <Text numberOfLines={2} style={{ marginTop: 3, fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>{option.description}</Text>
+                </View>
+                <AppIcon name="radio" variant={activeSource === option.id ? 'selected' : 'unselected'} size={20} color={activeSource === option.id ? colors.accent : colors.chevron} secondaryColor={colors.onAccent} />
+              </TouchableOpacity>
+              {index < 2 ? <MenuRowSeparator leadingInset={64} /> : null}
+            </View>
+          ))}
+        </MenuCard>
+      </View>
+      {activeSource === 'other' ? (
+        <View style={{ marginTop: 20 }}>
+          <Text style={{ fontSize: 12, color: colors.textSecondary }}>微博主页</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.inputBorder }}>
+            <TextInput
+              editable={!controlsDisabled}
+              value={url}
+              onChangeText={setUrl}
+              accessibilityLabel="微博主页链接"
+              placeholder="https://weibo.com/u/…"
+              placeholderTextColor={colors.placeholder}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              returnKeyType="search"
+              onSubmitEditing={handleSearch}
+              style={{ flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 14, paddingRight: 12, fontSize: 16, color: colors.text }}
+            />
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="粘贴链接" disabled={controlsDisabled} onPress={handlePaste} style={{ minWidth: 44, minHeight: 48, justifyContent: 'center', alignItems: 'flex-end' }}>
+              <Text style={{ fontSize: 13, color: colors.accent }}>粘贴</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : null}
-    </>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="管理微博登录"
+        disabled={controlsDisabled}
+        onPress={() => router.push('/weibo')}
+        style={{ marginTop: 16, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: controlsDisabled ? 0.45 : 1 }}
+      >
+        <Text style={{ flex: 1, fontSize: 13, color: colors.textSecondary }}>{cookie ? '管理微博登录' : '登录微博'}</Text>
+        <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} />
+      </TouchableOpacity>
+      {searchedUrl ? (
+        <TouchableOpacity accessibilityRole="button" disabled={controlsDisabled} onPress={() => setShowingResults(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ fontSize: 13, color: colors.accent }}>返回上次结果</Text>
+        </TouchableOpacity>
+      ) : null}
+      {loading ? (
+        <View accessibilityRole="progressbar" style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={{ fontSize: 13, color: colors.textSecondary }}>正在读取关注列表…</Text>
+        </View>
+      ) : null}
+    </ReadingContainer>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.screen }}>
-      <Stack.Screen options={{ title: '微博关注导入' }} />
+      <Stack.Screen options={{
+        title: '微博关注导入',
+        ...(Platform.OS !== 'ios' ? {
+          headerRight: () => (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={headerAction.accessibilityLabel}
+              disabled={headerAction.disabled}
+              onPress={headerAction.onPress}
+              style={{ minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', opacity: headerAction.disabled ? 0.45 : 1 }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: '600', color: colors.accent }}>{headerAction.label}</Text>
+            </TouchableOpacity>
+          ),
+        } : {}),
+      }} />
+      <NativeTextToolbar right={headerAction} />
       <FlatList
-        data={users}
+        data={showingResults ? visibleUsers : []}
         keyExtractor={(item) => item.id}
         renderItem={renderUser}
         extraData={{ selectedUserIds, favoriteUserIds, existingUserIds, importing }}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          searchedUrl && !loading ? (
+          showingResults && !loading ? (
             <View style={{ alignItems: 'center', paddingHorizontal: 32, paddingVertical: 42 }}>
               <AppIcon name="artists" size={34} color={colors.textMuted} />
               <Text style={{ marginTop: 12, fontSize: 14, fontWeight: '700', color: colors.text }}>
-                没有读取到关注账号
+                {users.length > 0 ? '当前账号均已被过滤' : '没有读取到关注账号'}
               </Text>
               <Text style={{ marginTop: 6, fontSize: 12.5, lineHeight: 19, textAlign: 'center', color: colors.textSecondary }}>
-                该用户可能没有公开关注列表，或微博限制了可查询范围。
+                {users.length > 0 ? '可以关闭互关过滤，或继续加载更多账号。' : '该用户可能没有公开关注列表，或微博限制了可查询范围。'}
               </Text>
             </View>
           ) : undefined
         }
         ListFooterComponent={
-          users.length > 0 ? (
-            <View
+          showingResults && users.length > 0 ? (
+            <TouchableOpacity
+              onPress={handleLoadMore}
+              disabled={loading || loadingMore || !hasMore || importing}
               style={{
                 alignSelf: 'center',
+                maxWidth: '100%',
                 marginTop: 16,
                 marginBottom: 12,
                 paddingHorizontal: 18,
@@ -609,6 +697,7 @@ export default function WeiboFollowingScreen() {
               )}
               <Text
                 style={{
+                  flexShrink: 1,
                   fontSize: 13,
                   fontWeight: '700',
                   color: loadingMore
@@ -618,67 +707,22 @@ export default function WeiboFollowingScreen() {
                       : colors.success,
                 }}
               >
-                {loadingMore ? '正在加载更多' : hasMore ? '继续下滑加载更多' : '加载完成'}
+                {loadingMore ? '正在加载更多' : loadMoreError ? `${loadMoreError} 点击重试` : hasMore ? '点击或继续下滑加载更多' : '加载完成'}
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : undefined
         }
         onScrollBeginDrag={() => {
-          canLoadMoreRef.current = true;
+          if (showingResults) canLoadMoreRef.current = true;
         }}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.02}
         contentContainerStyle={{
-          paddingBottom: insets.bottom + (users.length > 0 ? 104 : 24),
+          paddingBottom: insets.bottom + 24,
         }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       />
-      {users.length > 0 ? (
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            paddingHorizontal: 16,
-            paddingTop: 12,
-            paddingBottom: insets.bottom + 12,
-            borderTopWidth: 1,
-            borderTopColor: colors.divider,
-            backgroundColor: colors.card,
-          }}
-        >
-          <TouchableOpacity
-            activeOpacity={0.72}
-            disabled={selectedCount === 0 || importing}
-            onPress={handleImport}
-            style={{
-              minHeight: 48,
-              borderRadius: 14,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              backgroundColor: colors.accent,
-              opacity: selectedCount === 0 || importing ? 0.45 : 1,
-            }}
-          >
-            {importing ? (
-              <ActivityIndicator size="small" color={colors.onAccent} />
-            ) : (
-              <AppIcon name="addPerson" size={18} color={colors.onAccent} />
-            )}
-            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.onAccent }}>
-              {importing
-                ? '正在加入'
-                : favoriteCount > 0
-                  ? `加入艺人数据库（${selectedCount}，收藏 ${favoriteCount}）`
-                  : `加入艺人数据库（${selectedCount}）`}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
     </View>
   );
 }

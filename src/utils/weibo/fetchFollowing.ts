@@ -8,6 +8,7 @@ export interface WeiboFollowingUser {
   description: string | null;
   avatarUrl: string | null;
   profileUrl: string;
+  isMutual: boolean;
 }
 
 export type FetchWeiboFollowingResult =
@@ -68,6 +69,8 @@ function parseUser(card: Record<string, unknown>): WeiboFollowingUser | null {
     description,
     avatarUrl,
     profileUrl: normalizeProfileUrl(user.profile_url, id),
+    // These flags describe the relationship with the logged-in account.
+    isMutual: user.following === true && user.follow_me === true,
   };
 }
 
@@ -106,42 +109,41 @@ function isAuthenticationMessage(message: string): boolean {
   );
 }
 
-async function requestFollowingContainer(
-  containerId: string,
-  page: number,
-  cookie: string,
-): Promise<
-  | { kind: 'success'; users: WeiboFollowingUser[] }
+type ApiResult =
+  | { kind: 'success'; data: Record<string, unknown> }
   | { kind: 'captcha' }
-  | { kind: 'error'; message: string }
-> {
+  | { kind: 'error'; message: string; retryable?: boolean; retryAfterMs?: number };
+
+async function requestApiOnce(url: string, cookie: string): Promise<ApiResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
   try {
-    const query = new URLSearchParams({
-      containerid: containerId,
-      page: String(page),
-    });
-    const response = await fetch(`https://m.weibo.cn/api/container/getIndex?${query}`, {
+    const response = await fetch(url, {
       headers: { ...WEIBO_HEADERS, ...(cookie ? { Cookie: cookie } : {}) },
       signal: controller.signal,
     });
-
     if ([401, 403, 418, 432].includes(response.status) || response.type === 'opaqueredirect') {
       return { kind: 'captcha' };
     }
     if (!response.ok) {
-      return { kind: 'error', message: `微博接口返回 HTTP ${response.status}` };
+      const retryAfter = response.headers?.get('Retry-After');
+      const retryAfterMs = retryAfter
+        ? /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now()
+        : undefined;
+      return {
+        kind: 'error',
+        message: response.status === 429 ? '微博暂时限制了请求频率，请稍后继续加载' : `微博接口返回 HTTP ${response.status}`,
+        retryable: response.status === 429 || response.status >= 500,
+        retryAfterMs: retryAfterMs ?? (response.status === 429 ? 5000 : undefined),
+      };
     }
-
     let json: unknown;
     try {
       json = await response.json();
-    } catch {
-      return { kind: 'error', message: '微博返回了无法解析的数据' };
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return { kind: 'error', message: '微博返回了无法解析的数据，可能需要在微博中完成验证' };
     }
-
     const record = json && typeof json === 'object' ? json as Record<string, unknown> : null;
     if (record?.ok === 0) {
       const message = String(record.msg ?? '');
@@ -149,19 +151,44 @@ async function requestFollowingContainer(
         ? { kind: 'captcha' }
         : { kind: 'error', message: message || '微博接口返回错误' };
     }
-
-    return { kind: 'success', users: parseWeiboFollowingResponse(json) };
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      return { kind: 'error', message: '请求超时，请检查网络后重试' };
+    if (!record?.data || typeof record.data !== 'object') {
+      return { kind: 'error', message: '微博返回的数据不完整，请稍后重试' };
     }
+    return { kind: 'success', data: record.data as Record<string, unknown> };
+  } catch (error) {
     return {
       kind: 'error',
-      message: `请求失败：${error instanceof Error ? error.message : String(error)}`,
+      message: error instanceof Error && error.name === 'AbortError'
+        ? '请求超时，请检查网络后重试'
+        : `请求失败：${error instanceof Error ? error.message : String(error)}`,
+      retryable: true,
     };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function requestApi(url: string, cookie: string): Promise<ApiResult> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await requestApiOnce(url, cookie);
+    if (result.kind !== 'error' || !result.retryable || attempt === 2 || (result.retryAfterMs ?? 0) > 30_000) return result;
+    const delay = Math.max(1000 * 2 ** attempt, result.retryAfterMs || 0);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
+export async function fetchLoggedInWeiboUrl(cookie: string): Promise<
+  { ok: true; url: string } | { ok: false; kind: 'captcha' | 'error'; message?: string }
+> {
+  if (!cookie) return { ok: false, kind: 'captcha' };
+  await setFetchCookies(cookie);
+  const result = await requestApi('https://m.weibo.cn/api/config', cookie);
+  if (result.kind !== 'success') return { ok: false, ...result };
+  const uid = String(result.data.uid ?? '');
+  if (result.data.login === false || !/^\d{7,12}$/.test(uid)) {
+    return { ok: false, kind: 'captcha' };
+  }
+  return { ok: true, url: `https://m.weibo.cn/u/${uid}` };
 }
 
 export async function fetchWeiboFollowingPage({
@@ -186,11 +213,7 @@ export async function fetchWeiboFollowingPage({
     };
   }
 
-  try {
-    if (cookie) await setFetchCookies(cookie);
-  } catch {
-    // The explicit Cookie header below remains the source of truth.
-  }
+  if (cookie) await setFetchCookies(cookie);
 
   const candidates = containerId
     ? [containerId]
@@ -201,24 +224,29 @@ export async function fetchWeiboFollowingPage({
   let emptyResult: { containerId: string; users: WeiboFollowingUser[] } | null = null;
 
   for (const candidate of candidates) {
-    const result = await requestFollowingContainer(candidate, page, cookie);
+    const query = new URLSearchParams({ containerid: candidate, page: String(page) });
+    const result = await requestApi(`https://m.weibo.cn/api/container/getIndex?${query}`, cookie);
     if (result.kind === 'captcha') return { ok: false, kind: 'captcha' };
     if (result.kind === 'error') {
-      if (containerId || candidate === candidates[candidates.length - 1]) {
+      if (result.retryable || containerId || candidate === candidates[candidates.length - 1]) {
         return { ok: false, kind: 'error', message: result.message };
       }
       continue;
     }
-    if (result.users.length > 0) {
+    if (!Array.isArray(result.data.cards) && !Array.isArray(result.data.card_group)) {
+      return { ok: false, kind: 'error', message: '微博未返回关注列表，请稍后重试' };
+    }
+    const users = parseWeiboFollowingResponse({ data: result.data });
+    if (users.length > 0) {
       return {
         ok: true,
         uid,
         containerId: candidate,
-        users: result.users,
+        users,
         hasMore: true,
       };
     }
-    emptyResult = { containerId: candidate, users: result.users };
+    emptyResult = { containerId: candidate, users };
   }
 
   return {
