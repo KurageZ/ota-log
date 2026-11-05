@@ -33,6 +33,19 @@ export class ArtistCollectionRepository {
     return this.db.getAllAsync('SELECT * FROM artist_collections ORDER BY name COLLATE NOCASE, id');
   }
 
+  entries(): Promise<Array<{ collection_id: string; artist_id: string }>> {
+    return this.db.getAllAsync('SELECT collection_id, artist_id FROM artist_collection_artists');
+  }
+
+  async setForArtist(artistId: string, collectionIds: string[]): Promise<void> {
+    await this.db.withTransactionAsync(async () => {
+      await this.db.runAsync('DELETE FROM artist_collection_artists WHERE artist_id = ?', [artistId]);
+      for (const collectionId of new Set(collectionIds)) {
+        await this.db.runAsync('INSERT INTO artist_collection_artists (collection_id, artist_id) VALUES (?, ?)', [collectionId, artistId]);
+      }
+    });
+  }
+
   findByArtistId(artistId: string, today = toISODate(new Date())): Promise<ArtistCollection[]> {
     return this.db.getAllAsync(
       `SELECT c.* FROM artist_collections c

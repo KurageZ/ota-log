@@ -108,6 +108,24 @@ describe('artist collections', () => {
     expect(await repo.findByArtistId('future', '2026-10-21')).toEqual([]);
   });
 
+  test('sets one artist’s manual tags without changing other members or automatic inclusion', async () => {
+    const automatic = await repo.save(null, '自动', ['g1', 'p']);
+    const manual = await repo.save(null, '手动', ['unset'], false);
+    await repo.setForArtist('p', [manual, manual]);
+    expect(await repo.entries()).toEqual(expect.arrayContaining([
+      { collection_id: automatic, artist_id: 'g1' },
+      { collection_id: manual, artist_id: 'unset' },
+      { collection_id: manual, artist_id: 'p' },
+    ]));
+    expect((await repo.entries()).filter((entry) => entry.artist_id === 'p')).toEqual([{ collection_id: manual, artist_id: 'p' }]);
+    expect(await repo.get(manual)).toMatchObject({ auto_include_members: 0 });
+    expect((await repo.resolveArtists(automatic, '2026-10-21')).find((artist) => artist.id === 'p')).toMatchObject({ manual: 0 });
+    await expect(repo.setForArtist('p', ['missing'])).rejects.toThrow();
+    expect((await repo.entries()).filter((entry) => entry.artist_id === 'p')).toEqual([{ collection_id: manual, artist_id: 'p' }]);
+    await repo.setForArtist('p', []);
+    expect((await repo.entries()).filter((entry) => entry.artist_id === 'p')).toEqual([]);
+  });
+
   test('empty collections stay empty; deletion never deletes artists or other collections', async () => {
     const id = await repo.save(null, 'A', ['p']);
     const other = await repo.save(null, 'B', ['p']);

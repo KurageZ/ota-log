@@ -1,3 +1,6 @@
+import { SearchCreateField } from '../../../src/components/SearchCreateField';
+import { ChekiTagOptionList } from '../../../src/components/ChekiTagOptionList';
+import type { ArtistCollection } from '../../../src/repositories/ArtistCollectionRepository';
 import { useContentWidth } from '../../../src/utils/contentWidth';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -45,6 +48,10 @@ export default function EditArtistScreen() {
   const screenWidth = useContentWidth();
 
   const [name, setName] = useState('');
+  const [collections, setCollections] = useState<ArtistCollection[]>([]);
+  const [collectionEntries, setCollectionEntries] = useState<Array<{ collection_id: string; artist_id: string }>>([]);
+  const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>([]);
+  const [collectionSearch, setCollectionSearch] = useState('');
   const [shortName, setShortName] = useState('');
   const [parentId, setParentId] = useState<string | null>(null);
   const [artistType, setArtistType] = useState<ArtistType | null>(null);
@@ -77,6 +84,24 @@ export default function EditArtistScreen() {
   const [nameTouched, setNameTouched] = useState(false);
   const [didTrySave, setDidTrySave] = useState(false);
   const [didTryParseUrl, setDidTryParseUrl] = useState(false);
+
+  const today = toISODate(new Date());
+  const currentGroupIds = new Set(artistType === 'person' ? memberships.filter((membership) =>
+    (membership.start_date == null || membership.start_date <= today)
+    && (membership.end_date == null || membership.end_date >= today)
+  ).map((membership) => membership.group_artist_id) : []);
+  const automaticCollectionIds = new Set(collectionEntries.filter((entry) => currentGroupIds.has(entry.artist_id))
+    .map((entry) => entry.collection_id));
+  const collectionOptions = collections.map((collection) => ({
+    value: collection.id,
+    label: `${collection.name}${collection.auto_include_members && automaticCollectionIds.has(collection.id) ? '（自动收录）' : ''}`,
+  }));
+  const matchingCollectionIds = new Set(collections.filter((collection) =>
+    collection.name.toLocaleLowerCase().includes(collectionSearch.trim().toLocaleLowerCase())
+  ).map((collection) => collection.id));
+  const collectionCandidates = collectionOptions.filter((option) =>
+    !selectedCollectionIds.includes(option.value) && matchingCollectionIds.has(option.value)
+  );
 
   const selectedParent = useMemo(
     () => allArtists.find((a) => a.id === parentId) ?? null,
@@ -120,13 +145,18 @@ export default function EditArtistScreen() {
 
   useEffect(() => {
     const load = async () => {
-      const [artist, all, config] = await Promise.all([
+      const [artist, all, config, tags, entries] = await Promise.all([
         db.artists.findById(id),
         db.artists.findAll(),
         db.userConfig.getConfig(),
+        db.artistCollections.list(),
+        db.artistCollections.entries(),
       ]);
       if (!artist) { router.back(); return; }
       setName(artist.name);
+      setCollections(tags);
+      setCollectionEntries(entries);
+      setSelectedCollectionIds(entries.filter((entry) => entry.artist_id === id).map((entry) => entry.collection_id));
       setShortName(artist.short_name ?? '');
       setArtistType(artist.artist_type);
       setOriginalArtistType(artist.artist_type);
@@ -335,6 +365,7 @@ export default function EditArtistScreen() {
           end_date: membership.end_date,
         })));
       }
+      await db.artistCollections.setForArtist(id, selectedCollectionIds);
       hapticSaveSuccess();
       router.back();
     } catch (e) {
@@ -845,15 +876,18 @@ export default function EditArtistScreen() {
 
           <FormSectionLabel label="标签" />
           <FormCard>
-            <TouchableOpacity
-              accessibilityRole="button"
-              disabled={saving}
-              onPress={() => router.push({ pathname: '/artist-collections', params: { artist_id: id } })}
-              style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-            >
-              <Text style={{ flex: 1, color: colors.text, fontSize: 15 }}>管理艺人标签</Text>
-              <AppIcon name="chevron" variant="forward" size={18} color={colors.chevron} />
-            </TouchableOpacity>
+            <View style={{ gap: 12 }}>
+              {selectedCollectionIds.length ? <View style={{ gap: 8 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700' }}>手动收录</Text>
+                <ChekiTagOptionList options={collectionOptions.filter((option) => selectedCollectionIds.includes(option.value))}
+                  selected disabled={saving} onPress={(value) => setSelectedCollectionIds((ids) => ids.filter((entry) => entry !== value))} />
+              </View> : null}
+              <SearchCreateField searchValue={collectionSearch} onSearchChange={setCollectionSearch} placeholder="搜索艺人标签…" disabled={saving} />
+              {collectionCandidates.length ? <ChekiTagOptionList options={collectionCandidates} disabled={saving}
+                onPress={(value) => setSelectedCollectionIds((ids) => [...ids, value])} /> : <Text style={{ color: colors.textSecondary }}>
+                {!collections.length ? '暂无艺人标签' : collectionSearch.trim() ? '没有其他匹配的标签' : '已选择全部标签'}
+              </Text>}
+            </View>
           </FormCard>
 
           <FormSectionLabel label="背景图" />
