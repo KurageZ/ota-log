@@ -331,9 +331,9 @@ export default function ProfileScreen() {
           />
           <MenuItem
             icon="tag"
-            label="拍立得标签"
+            label="标签管理"
             tint={menuTints.cheki}
-            onPress={() => router.push('/cheki-tags')}
+            onPress={() => router.push('/tag-management')}
           />
           <MenuItem
             icon="dateItem"

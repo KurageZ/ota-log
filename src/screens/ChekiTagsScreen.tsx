@@ -7,6 +7,7 @@ import { useAppTheme } from '../theme/appTheme';
 import { getAdaptiveContentWidth, ReadingContainer } from '../components/adaptive/AppContainers';
 import { useWindowMode } from '../utils/windowMode';
 import { ChekiGridThumbnail, CHEKI_GRID_GAP, useChekiAlbumGridLayout } from '../components/ChekiAlbumThumbnail';
+import { TagCard } from '../components/TagCard';
 import { AppIcon } from '../components/AppIcon';
 import { NativeTextToolbar } from '../components/native-text-toolbar';
 import { NativeAddToolbar } from '../components/native-add-toolbar';
@@ -71,7 +72,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const rows = mode === 'list' ? tags.filter((tag) => tag.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map((tag) => {
     const ids = new Set(entries.filter((entry) => entry.tag_id === tag.id).map((entry) => entry.item_id));
     const previews = items.filter((item) => ids.has(item.id) && item.images.length).slice(0, 3).map((item) => item.images[0].photo_uri);
-    return { id: tag.id, title: tag.name, subtitle: `收录 ${ids.size} 张`, previews, ids: [] as string[], item: null };
+    return { id: tag.id, title: tag.name, subtitle: `收录 ${ids.size} 张`, previews, ids: [...ids], item: null };
   }) : mode === 'batch' && recordMode === '1' ? records.map((record) => ({
     id: record.id, title: artistNames[record.artist_id ?? ''] ?? '未关联艺人', subtitle: `${record.date ?? '日期未填写'} · ${record.quantity} 张`,
     previews: record.items.flatMap((item) => item.images.length ? [item.images[0].photo_uri] : []).slice(0, 4), ids: record.items.map((item) => item.id), item: null,
@@ -191,41 +192,10 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
         </ReadingContainer>
       )}
       renderItem={({ item: row }) => mode === 'list' ? (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`${row.title}，${row.subtitle}`}
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => open(row)}
-          activeOpacity={0.7}
-          style={{ width: tagCardWidth, marginBottom: 18, gap: 6, opacity: busy ? 0.5 : 1 }}
-        >
-          <View style={{ width: tagCardWidth, aspectRatio: 1, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.divider, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            {row.previews.length ? (
-              <View style={{ width: tagCardWidth * 0.76, height: tagCardWidth * 0.8, alignItems: 'center', justifyContent: 'center' }}>
-                {row.previews.map((uri, index) => (
-                  <View key={index} style={{
-                    position: 'absolute',
-                    zIndex: row.previews.length - index,
-                    // 以整组叠放的中心定位，避免首图居中后其余图片把重心推向右侧。
-                    transform: [{ translateX: (index - (row.previews.length - 1) / 2) * 5 }, { translateY: -(index - (row.previews.length - 1) / 2) * 3 }, { rotate: `${(index - (row.previews.length - 1) / 2) * 3}deg` }],
-                    borderRadius: 4,
-                    backgroundColor: colors.card,
-                    shadowColor: colors.shadow,
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.16,
-                    shadowRadius: 4,
-                    elevation: 2,
-                  }}>
-                    <ChekiGridThumbnail uri={uri} width={tagCardWidth * 0.8 * 54 / 86} height={tagCardWidth * 0.8} colors={colors} variant="portrait" />
-                  </View>
-                ))}
-              </View>
-            ) : <AppIcon name="camera" size={32} color={colors.textMuted} />}
-          </View>
-          <Text numberOfLines={2} style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>{row.title}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{row.subtitle}</Text>
-        </TouchableOpacity>
+        <View style={{ marginBottom: 18 }}>
+          <TagCard kind="cheki" name={row.title} count={row.ids.length}
+            previews={row.previews} width={tagCardWidth} disabled={busy} onPress={() => open(row)} />
+        </View>
       ) : mode === 'detail' ? (
         <TouchableOpacity
           accessibilityRole={adding || selecting ? 'checkbox' : 'button'}

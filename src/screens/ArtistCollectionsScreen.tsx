@@ -3,18 +3,30 @@ import { ActivityIndicator, FlatList, Platform, Text, TouchableOpacity, View } f
 import { Stack, router, useFocusEffect } from 'expo-router';
 import { useDB } from '../context/DBContext';
 import { useAppTheme } from '../theme/appTheme';
-import { ReadingContainer } from '../components/adaptive/AppContainers';
-import { OshiAvatar } from '../components/Oshi';
+import { getAdaptiveContentWidth, ReadingContainer } from '../components/adaptive/AppContainers';
+import { TagCard } from '../components/TagCard';
 import { AppIcon } from '../components/AppIcon';
+import { useWindowMode } from '../utils/windowMode';
+import { SearchCreateField } from '../components/SearchCreateField';
+import { BottomSheetAction, BottomSheetDialog } from '../components/BottomSheetDialog';
+import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { NativeAddToolbar } from '../components/native-add-toolbar';
 import { showOperationFailedAlert } from '../utils/failureAlert';
 import type { ArtistCollection, CollectionArtist } from '../repositories/ArtistCollectionRepository';
 
 type CollectionRow = ArtistCollection & { manualIds: string[]; sourceNames: string[]; artists: CollectionArtist[] };
 
-export function ArtistCollectionsScreen({ artistId, embedded = false }: { artistId?: string; embedded?: boolean }) {
+export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
   const db = useDB();
   const { colors } = useAppTheme();
+  const window = useWindowMode();
+  const width = getAdaptiveContentWidth(window.width, window.mode, 'reading');
+  const columns = Math.max(2, Math.floor((width + 12) / 160));
+  const cardWidth = (width - (columns - 1) * 12) / columns;
+  const [query, setQuery] = useState('');
+  const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [collections, setCollections] = useState<CollectionRow[]>([]);
   const [artistName, setArtistName] = useState('');
   const [loading, setLoading] = useState(true);
@@ -46,7 +58,29 @@ export function ArtistCollectionsScreen({ artistId, embedded = false }: { artist
     return () => { active = false; };
   }, [db, artistId, reload]));
 
-  const create = () => router.push({ pathname: '/artist-collections/new', params: artistId ? { artist_id: artistId } : {} });
+  const create = () => {
+    setName(query.trim());
+    setSaveError(null);
+    setCreating(true);
+  };
+  const saveName = async (value = name) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await db.artistCollections.save(null, value, artistId ? [artistId] : []);
+      setCreating(false);
+      setQuery('');
+      setReload((current) => current + 1);
+    } catch (err) {
+      setSaveError(String(err));
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+  const visibleCollections = collections.filter((collection) => collection.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const toggle = async (collection: CollectionRow) => {
     if (!artistId || busy.current) return;
     busy.current = true; setSaving(true);
@@ -61,57 +95,60 @@ export function ArtistCollectionsScreen({ artistId, embedded = false }: { artist
   };
 
   return <>
-    {!embedded ? <Stack.Screen options={{
+    <Stack.Screen options={{
       title: artistName ? `${artistName}的标签` : '艺人标签',
-      headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建标签" onPress={create} style={{ padding: 10 }}><AppIcon name="add" size={24} color={colors.accent} /></TouchableOpacity>,
-    }} /> : null}
-    {!embedded && Platform.OS === 'ios' ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={create} /> : null}
+      headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建标签" disabled={saving} onPress={create} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="add" size={24} color={colors.accent} /></TouchableOpacity>,
+    }} />
+    {Platform.OS === 'ios' && !saving ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={create} /> : null}
     <FlatList
+      key={columns}
+      numColumns={columns}
+      columnWrapperStyle={{ width, alignSelf: 'center', gap: 12 }}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.screen }}
-      contentContainerStyle={{ paddingTop: 16, paddingBottom: 32 }}
-      data={loading || error ? [] : collections}
+      contentContainerStyle={{ paddingTop: 20, paddingBottom: 48 }}
+      data={loading || error ? [] : visibleCollections}
       keyExtractor={(item) => item.id}
-      ListEmptyComponent={<ReadingContainer>{loading ? <ActivityIndicator color={colors.accent} /> : error ? <>
-        <Text selectable style={{ color: colors.danger }}>{error}</Text>
-        <TouchableOpacity onPress={() => setReload((value) => value + 1)} style={{ paddingVertical: 14 }}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity>
-      </> : <View style={{ gap: 12, paddingVertical: 24 }}>
-        <Text style={{ color: colors.text }}>还没有艺人标签</Text>
-        <TouchableOpacity onPress={create} style={{ paddingVertical: 12 }}><Text style={{ color: colors.accent }}>创建标签</Text></TouchableOpacity>
-      </View>}</ReadingContainer>}
-      renderItem={({ item }) => <ReadingContainer>
-        <View style={{ flexDirection: 'row', alignItems: 'stretch', marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, overflow: 'hidden' }}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={`查看标签${item.name}，收录 ${item.artists.length} 位艺人`}
-            activeOpacity={0.65}
-            onPress={() => router.push(`/artist-collections/${item.id}`)}
-            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}
-          >
-            <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 60, height: 60, borderRadius: 14, backgroundColor: colors.accentSofter, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', alignContent: 'center', gap: 4 }}>
-              {item.artists.length ? item.artists.slice(0, 4).map((artist) => <OshiAvatar
-                key={artist.id}
-                source={artist.avatar_uri ? { uri: artist.avatar_uri } : null}
-                name={artist.name}
-                size={item.artists.length === 1 ? 44 : 24}
-                isOshi={false}
-              />) : <AppIcon name="artists" size={28} color={colors.accent} />}
-            </View>
-            <View style={{ flex: 1, gap: 5 }}>
-              <Text numberOfLines={2} style={{ color: colors.text, fontSize: 17, fontWeight: '600' }}>{item.name}</Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{item.artists.length ? `收录 ${item.artists.length} 位艺人` : '尚未收录艺人'}</Text>
-              {artistId ? <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{[
-                item.manualIds.includes(artistId) ? '手动收录' : '',
-                item.sourceNames.length ? `随 ${item.sourceNames.join('、')} 包含` : '',
-              ].filter(Boolean).join(' · ') || '尚未加入'}</Text> : null}
-            </View>
-            {!artistId ? <AppIcon name="chevron" variant="forward" size={18} color={colors.textMuted} /> : null}
-          </TouchableOpacity>
-          {artistId ? <TouchableOpacity accessibilityRole="button" disabled={saving} onPress={() => toggle(item)} style={{ justifyContent: 'center', paddingHorizontal: 14, maxWidth: 112 }}>
-            <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '500' }}>{item.manualIds.includes(artistId) ? '移出手动收录' : item.sourceNames.length ? '单独保留' : '加入'}</Text>
-          </TouchableOpacity> : null}
-        </View>
+      ListHeaderComponent={<ReadingContainer style={{ marginBottom: 16, gap: 12 }}>
+        {!loading && !error ? <SearchCreateField searchValue={query} onSearchChange={setQuery}
+          placeholder="搜索标签" entityLabel="标签" createIcon="add" maxLength={40} disabled={saving} creating={saving}
+          onCreate={query.trim() && !collections.some((item) => item.name.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
+            ? () => void saveName(query) : undefined} /> : null}
+        {saveError && !creating ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
       </ReadingContainer>}
+      ListEmptyComponent={query.trim() && !loading && !error ? undefined : <ReadingContainer>
+        {loading ? <ActivityIndicator color={colors.accent} /> : error ? <View style={{ gap: 12 }}>
+          <Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text>
+          <BottomSheetAction label="重试" variant="secondary" onPress={() => setReload((value) => value + 1)} />
+        </View> : <Text style={{ color: colors.textSecondary }}>点击右上角 +，创建第一个艺人标签</Text>}
+      </ReadingContainer>}
+      renderItem={({ item }) => <View style={{ width: cardWidth, marginBottom: 18, gap: 6 }}>
+        <TagCard kind="artist" name={item.name} count={item.artists.length} artists={item.artists}
+          width={cardWidth} disabled={saving} onPress={() => router.push(`/artist-collections/${item.id}`)} />
+        {artistId ? <>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{[
+            item.manualIds.includes(artistId) ? '手动收录' : '',
+            item.sourceNames.length ? `随 ${item.sourceNames.join('、')} 包含` : '',
+          ].filter(Boolean).join(' · ') || '尚未加入'}</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={saving} onPress={() => toggle(item)}
+            style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: colors.accentSoft }}>
+            <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>
+              {item.manualIds.includes(artistId) ? '移出手动收录' : item.sourceNames.length ? '单独保留' : '加入'}
+            </Text>
+          </TouchableOpacity>
+        </> : null}
+      </View>}
     />
+    <BottomSheetDialog visible={creating} title="新建标签" dismissible={!saving} onClose={() => setCreating(false)}
+      footer={<BottomSheetAction label="创建标签" loading={saving} disabled={!name.trim()} onPress={() => void saveName()} />}>
+      <View style={{ gap: 16 }}>
+        <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
+        <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={creating} placeholder="输入标签名称"
+          placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} maxLength={40} editable={!saving}
+          style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
+        {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
+      </View>
+    </BottomSheetDialog>
   </>;
 }

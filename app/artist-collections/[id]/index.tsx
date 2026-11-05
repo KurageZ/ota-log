@@ -1,6 +1,14 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import { BottomSheetAction, BottomSheetDialog } from '../../../src/components/BottomSheetDialog';
+import { NativeTextToolbar } from '../../../src/components/native-text-toolbar';
+import { MenuCard, MenuItem } from '../../../src/components/SettingsMenu';
+import { SearchCreateField } from '../../../src/components/SearchCreateField';
+import { filterArtistsByQuery } from '../../../src/utils/filter';
+import type { Artist } from '../../../src/types/models';
 import { TrendBarChart } from '../../../src/components/TrendBarChart';
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, FlatList, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useDB } from '../../../src/context/DBContext';
@@ -8,8 +16,9 @@ import { useAppTheme } from '../../../src/theme/appTheme';
 import { ReadingContainer } from '../../../src/components/adaptive/AppContainers';
 import { StatsRangePicker, type StatsRangePickerMode } from '../../../src/components/StatsRangePicker';
 import { ArtistRankingList } from '../../../src/components/ArtistRankingList';
-import { OshiAvatar } from '../../../src/components/Oshi';
+import { OshiAvatar, OshiBadge } from '../../../src/components/Oshi';
 import { resolveAvatarSource } from '../../../src/utils/avatarSource';
+import { getArtistDisplayText } from '../../../src/utils/artistDisplay';
 import { AppIcon } from '../../../src/components/AppIcon';
 import { createPresetStatsRange, formatStatsPeriodLabel, shiftStatsDateRange, buildStatsTrendBuckets } from '../../../src/utils/statsDateRange';
 import { showOperationFailedAlert } from '../../../src/utils/failureAlert';
@@ -27,7 +36,17 @@ export default function ArtistCollectionDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [showArtists, setShowArtists] = useState(false);
+  const insets = useSafeAreaInsets();
+  const busy = useRef(false);
+  const [view, setView] = useState<'artists' | 'stats'>('artists');
+  const [mode, setMode] = useState<'browse' | 'add' | 'remove'>('browse');
+  const [allArtists, setAllArtists] = useState<Artist[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [actionsVisible, setActionsVisible] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showRanking, setShowRanking] = useState(false);
   const [rankingMode, setRankingMode] = useState<'activityCount' | 'chekiCount'>('activityCount');
 
@@ -38,10 +57,13 @@ export default function ArtistCollectionDetailScreen() {
       const current = ++generation;
       setLoading(true); setError(null);
       try {
-        const [collection, artists, config] = await Promise.all([db.artistCollections.get(id), db.artistCollections.resolveArtists(id), db.userConfig.getConfig()]);
+        const [collection, artists, config, all] = await Promise.all([db.artistCollections.get(id), db.artistCollections.resolveArtists(id), db.userConfig.getConfig(), db.artists.findAll()]);
         if (!collection) throw new Error('标签已不存在');
         const stats = await db.artistCollections.statistics(artists.map((artist) => artist.id), period);
-        if (active && current === generation) setData({ collection, artists, stats, oshiId: config.oshi_artist_id });
+        if (active && current === generation) {
+          setData({ collection, artists, stats, oshiId: config.oshi_artist_id });
+          setAllArtists(all);
+        }
       } catch (err) { if (active && current === generation) setError(String(err)); }
       finally { if (active && current === generation) setLoading(false); }
     };
@@ -78,27 +100,161 @@ export default function ArtistCollectionDetailScreen() {
     if (kind === 'activity') router.push({ pathname: '/events', params: { ...params, status: 'completed', dateBasis: 'first' } });
     else router.push({ pathname: '/(tabs)/cheki', params: { ...params, browse: 'record' } });
   };
-  const retainArtist = async (artistId: string) => {
-    if (!data || saving) return;
+  const manualIds = data?.artists.filter((artist) => artist.manual).map((artist) => artist.id) ?? [];
+  const manualSet = new Set(manualIds);
+  const members = new Map(data?.artists.map((artist) => [artist.id, artist]));
+  const candidates = mode === 'add'
+    ? allArtists.filter((artist) => !manualSet.has(artist.id))
+    : (data?.artists ?? []).filter((artist) => mode !== 'remove' || artist.manual);
+  const filtered = new Set(filterArtistsByQuery(candidates, query, undefined, allArtists).map((artist) => artist.id));
+  const rows = candidates.filter((artist) => filtered.has(artist.id));
+  const selecting = mode !== 'browse';
+  const startSelection = (next: 'add' | 'remove') => {
+    setActionsVisible(false);
+    setView('artists');
+    setMode(next);
+    setSelectedIds([]);
+    setQuery('');
+    setSaveError(null);
+  };
+  const toggle = (artistId: string) => setSelectedIds((current) => current.includes(artistId)
+    ? current.filter((value) => value !== artistId) : [...current, artistId]);
+  const save = async (nextName: string, ids: string[]) => {
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
+    setSaveError(null);
     try {
-      await db.artistCollections.save(id, data.collection.name, [...data.artists.filter((artist) => artist.manual).map((artist) => artist.id), artistId]);
+      await db.artistCollections.save(id, nextName, ids);
+      setEditing(false);
+      setMode('browse');
+      setSelectedIds([]);
+      setQuery('');
       setReload((value) => value + 1);
-    } catch (err) { showOperationFailedAlert('保留艺人失败', '请重试。', err); }
-    finally { setSaving(false); }
+    } catch (err) {
+      setSaveError(String(err));
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+  const removeTag = () => {
+    setActionsVisible(false);
+    Alert.alert('删除标签？', '艺人、活动和拍立得记录都会保留。', [
+      { text: '取消', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: async () => {
+        if (busy.current) return;
+        busy.current = true;
+        setSaving(true);
+        try {
+          await db.artistCollections.delete(id);
+          router.dismissTo('/tag-management');
+        } catch (err) {
+          busy.current = false;
+          setSaving(false);
+          showOperationFailedAlert('删除标签失败', '请重试。', err);
+        }
+      } },
+    ]);
+  };
+  const headerAction = selecting ? {
+    label: '取消', accessibilityLabel: '取消选择', disabled: saving,
+    onPress: () => { setMode('browse'); setSelectedIds([]); setQuery(''); setSaveError(null); },
+  } : {
+    label: '更多', accessibilityLabel: '标签操作', icon: 'more' as const,
+    disabled: !data || loading || Boolean(error) || saving,
+    onPress: () => setActionsVisible(true),
   };
 
   return <>
-    <Stack.Screen options={{ title: data?.collection.name ?? '艺人标签', headerRight: Platform.OS === 'ios' ? undefined : () => <TouchableOpacity accessibilityRole="button" disabled={!data || saving} onPress={() => router.push(`/artist-collections/${id}/edit`)} style={{ padding: 10 }}><Text style={{ color: colors.accent }}>编辑</Text></TouchableOpacity> }} />
-    {Platform.OS === 'ios' ? (
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button disabled={!data || saving} onPress={() => router.push(`/artist-collections/${id}/edit`)}>
-          编辑
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-    ) : null}
-    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: colors.screen }} contentContainerStyle={{ paddingVertical: 16, paddingBottom: 40 }}>
-      <ReadingContainer style={{ gap: 18 }}>
+    <Stack.Screen options={{
+      title: data?.collection.name ?? '艺人标签',
+      headerRight: Platform.OS === 'ios' ? undefined : () => (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={headerAction.accessibilityLabel}
+          disabled={headerAction.disabled} onPress={headerAction.onPress}
+          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: headerAction.disabled ? 0.5 : 1 }}>
+          {headerAction.icon ? <AppIcon name={headerAction.icon} size={24} color={colors.accent} />
+            : <Text style={{ color: colors.accent, fontSize: 16, fontWeight: '700' }}>{headerAction.label}</Text>}
+        </TouchableOpacity>
+      ),
+    }} />
+    <NativeTextToolbar right={headerAction} />
+    <FlatList
+      data={view === 'artists' && !loading && !error ? rows : []}
+      keyExtractor={(artist) => artist.id}
+      contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
+      style={{ flex: 1, backgroundColor: colors.screen }}
+      contentContainerStyle={{ paddingTop: 20, paddingBottom: 48 }}
+      ListHeaderComponent={<ReadingContainer style={{ gap: 12, marginBottom: 16 }}>
+        {!selecting ? <SegmentedControl values={['艺人', '统计']} selectedIndex={view === 'artists' ? 0 : 1}
+          appearance={isDark ? 'dark' : 'light'} onChange={({ nativeEvent }) => setView(nativeEvent.selectedSegmentIndex === 0 ? 'artists' : 'stats')} /> : null}
+        {loading ? <ActivityIndicator color={colors.accent} /> : null}
+        {error ? <>
+          <Text accessibilityRole="alert" selectable style={{ color: colors.danger }}>{error}</Text>
+          <BottomSheetAction label="重试" variant="secondary" onPress={() => setReload((value) => value + 1)} />
+        </> : null}
+        {saveError && !editing ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
+        {data && !loading && !error && view === 'artists' ? <>
+          <Text style={{ color: colors.textSecondary }}>
+            {mode === 'add' ? '选择要添加的艺人' : mode === 'remove' ? '选择要移出的手动收录艺人' : `收录 ${data.artists.length} 位艺人`}
+          </Text>
+          {mode === 'remove' && data.artists.some((artist) => artist.sourceNames.length) ? (
+            <Text style={{ color: colors.textSecondary, fontSize: 12 }}>随团体加入的成员需移出对应团体；移出手动收录后仍可能随团体包含。</Text>
+          ) : null}
+          <SearchCreateField searchValue={query} onSearchChange={setQuery} placeholder="搜索艺人…" disabled={saving} />
+          {selecting ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.textSecondary }}>已选择 {selectedIds.length} 位</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="全选当前列表" disabled={saving || !rows.length}
+              onPress={() => setSelectedIds((current) => rows.every((artist) => current.includes(artist.id))
+                ? current.filter((value) => !filtered.has(value))
+                : [...new Set([...current, ...rows.map((artist) => artist.id)])])}
+              style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: colors.accent }}>{rows.length && rows.every((artist) => selectedIds.includes(artist.id)) ? '取消全选' : '全选当前列表'}</Text>
+            </TouchableOpacity>
+          </View> : null}
+        </> : null}
+      </ReadingContainer>}
+      ListEmptyComponent={loading || error || view === 'stats' ? undefined : <ReadingContainer style={{ gap: 12 }}>
+        <Text style={{ color: colors.textSecondary }}>{query.trim() ? '没有匹配的艺人' : mode === 'add' ? '没有可添加的艺人'
+          : mode === 'remove' ? '没有可移出的手动收录艺人' : '这个标签还没有收录艺人'}</Text>
+        {mode === 'browse' && !query.trim() ? <BottomSheetAction label="添加艺人" onPress={() => startSelection('add')} /> : null}
+      </ReadingContainer>}
+      renderItem={({ item: artist, index }) => {
+        const member = members.get(artist.id);
+        const source = [member?.manual ? '手动收录' : '', member?.sourceNames.length ? `随 ${member.sourceNames.join('、')} 包含` : ''].filter(Boolean).join(' · ');
+        const display = getArtistDisplayText({ artist, mode: 'management' });
+        const isOshi = artist.id === data?.oshiId;
+        const isLast = index === rows.length - 1;
+        return <ReadingContainer>
+          <View style={{ backgroundColor: colors.card,
+            borderTopLeftRadius: index === 0 ? 18 : 0, borderTopRightRadius: index === 0 ? 18 : 0,
+            borderBottomLeftRadius: isLast ? 18 : 0, borderBottomRightRadius: isLast ? 18 : 0,
+            overflow: 'hidden' }}>
+            <View style={{ borderBottomWidth: isLast ? 0 : 1, borderBottomColor: colors.divider }}>
+              <TouchableOpacity accessibilityRole={selecting ? 'checkbox' : 'button'} accessibilityLabel={`${artist.name}${source ? `，${source}` : ''}`}
+                accessibilityState={{ checked: selecting ? selectedIds.includes(artist.id) : undefined, disabled: saving }}
+                disabled={saving} activeOpacity={0.7}
+                onPress={() => selecting ? toggle(artist.id) : router.push(`/artists/${artist.id}`)}
+                onLongPress={!selecting && member?.manual ? () => { startSelection('remove'); setSelectedIds([artist.id]); } : undefined}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12, opacity: saving ? 0.5 : 1 }}>
+                <OshiAvatar source={resolveAvatarSource(artist.avatar_uri)} size={40} isOshi={isOshi} name={display.title} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.text, fontSize: 15, fontWeight: '600' }}>{display.title}</Text>
+                    {isOshi ? <OshiBadge /> : null}
+                  </View>
+                  {source ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>{source}</Text> : null}
+                </View>
+                {selecting ? <AppIcon name="checkbox" variant={selectedIds.includes(artist.id) ? 'selected' : 'unselected'} size={22} color={colors.accent} /> : null}
+              </TouchableOpacity>
+              {!selecting && member && !member.manual ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`单独保留${artist.name}`}
+                disabled={saving || loading} onPress={() => void save(data!.collection.name, [...manualIds, artist.id])}
+                style={{ minHeight: 44, paddingHorizontal: 16, alignSelf: 'flex-end', justifyContent: 'center' }}><Text style={{ color: colors.accent, fontSize: 13 }}>单独保留</Text></TouchableOpacity> : null}
+            </View>
+          </View>
+        </ReadingContainer>;
+      }}
+      ListFooterComponent={view === 'stats' && data && !loading && !error ? <ReadingContainer style={{ gap: 18 }}>
         <SegmentedControl values={['周', '月', '年', '自定义']} selectedIndex={period.preset === 'week' ? 0 : period.preset === 'month' ? 1 : period.preset === 'year' ? 2 : 3} appearance={isDark ? 'dark' : 'light'} onChange={({ nativeEvent }) => {
           const preset = (['week', 'month', 'year', 'custom'] as const)[nativeEvent.selectedSegmentIndex];
           if (preset === 'custom') { setPickerMode('custom'); setPickerVisible(true); }
@@ -109,9 +265,6 @@ export default function ArtistCollectionDetailScreen() {
           <TouchableOpacity accessibilityRole="button" onPress={() => { setPickerMode(period.preset === 'all' ? 'custom' : period.preset); setPickerVisible(true); }} style={{ flex: 1, paddingVertical: 12 }}><Text style={{ color: colors.text, textAlign: 'center', fontWeight: '600' }}>{formatStatsPeriodLabel(period)}</Text></TouchableOpacity>
           <TouchableOpacity accessibilityLabel="下一周期" disabled={period.preset === 'all' || period.preset === 'custom'} onPress={() => setPeriod(shiftStatsDateRange(period, 1))} style={{ padding: 12, opacity: period.preset === 'all' || period.preset === 'custom' ? 0 : 1 }}><AppIcon name="chevron" variant="forward" size={20} color={colors.accent} /></TouchableOpacity>
         </View>
-        {loading ? <ActivityIndicator color={colors.accent} /> : null}
-        {error ? <><Text selectable style={{ color: colors.danger }}>{error}</Text><TouchableOpacity onPress={() => setReload((value) => value + 1)}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity></> : data ? <View style={{ gap: 18, opacity: loading ? 0.5 : 1 }} pointerEvents={loading ? 'none' : 'auto'}>
-          {!data.artists.length ? <Text style={{ color: colors.textSecondary }}>标签尚未收录艺人，点击「编辑」添加。</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {[
               { label: '已完成活动', value: `${data.stats.activityCount} 场`, kind: 'activity' as const },
@@ -147,17 +300,35 @@ export default function ArtistCollectionDetailScreen() {
               />
             </View>
           ) : null}
-          <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 12 }}>
-            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>收录艺人 · {data.artists.length}</Text>
-            {(showArtists ? data.artists : data.artists.slice(0, 10)).map((artist) => <View key={artist.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-              <TouchableOpacity accessibilityRole="button" onPress={() => router.push(`/artists/${artist.id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}><OshiAvatar source={resolveAvatarSource(artist.avatar_uri)} size={38} isOshi={artist.id === data.oshiId} name={artist.name} /><View style={{ flex: 1, gap: 4 }}><Text style={{ color: colors.text, fontWeight: '600' }}>{artist.name}</Text><Text style={{ color: colors.textSecondary, fontSize: 12 }}>{[artist.manual ? '手动收录' : '', artist.sourceNames.length ? `随 ${artist.sourceNames.join('、')} 包含` : ''].filter(Boolean).join(' · ')}</Text></View></TouchableOpacity>
-              {!artist.manual ? <TouchableOpacity accessibilityLabel={`单独保留${artist.name}`} disabled={saving} onPress={() => retainArtist(artist.id)} style={{ paddingVertical: 12 }}><Text style={{ color: colors.accent }}>单独保留</Text></TouchableOpacity> : null}
-            </View>)}
-            {data.artists.length > 10 ? <TouchableOpacity onPress={() => setShowArtists(!showArtists)} style={{ paddingVertical: 10 }}><Text style={{ color: colors.accent }}>{showArtists ? '收起' : '展开全部艺人'}</Text></TouchableOpacity> : null}
-          </View>
-        </View> : null}
-      </ReadingContainer>
-    </ScrollView>
+      </ReadingContainer> : undefined}
+    />
+    {selecting && data && !loading && !error ? <ReadingContainer style={{ paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.screen }}>
+      <BottomSheetAction label={mode === 'add' ? `添加所选 ${selectedIds.length} 位` : `移出所选 ${selectedIds.length} 位`}
+        loading={saving} disabled={!selectedIds.length}
+        onPress={() => void save(data.collection.name, mode === 'add' ? [...new Set([...manualIds, ...selectedIds])]
+          : manualIds.filter((artistId) => !selectedIds.includes(artistId)))} />
+    </ReadingContainer> : null}
+    <BottomSheetDialog visible={actionsVisible} title="标签操作" onClose={() => setActionsVisible(false)}>
+      <MenuCard>
+        <MenuItem icon="add" label="添加艺人" accessibilityLabel="添加艺人" onPress={() => startSelection('add')} />
+        <MenuItem icon="checkbox" label="多选移出" accessibilityLabel="多选移出" disabled={!manualIds.length} onPress={() => startSelection('remove')} />
+        <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" onPress={() => {
+          setActionsVisible(false); setName(data!.collection.name); setSaveError(null); setEditing(true);
+        }} />
+        <MenuItem icon="trash" label="删除标签" accessibilityLabel="删除标签" tint={colors.danger} isLast onPress={removeTag} />
+      </MenuCard>
+    </BottomSheetDialog>
+    <BottomSheetDialog visible={editing} title="编辑标签" dismissible={!saving} onClose={() => setEditing(false)}
+      footer={<BottomSheetAction label="保存名称" loading={saving} disabled={!name.trim() || loading || !!error}
+        onPress={() => void save(name, manualIds)} />}>
+      <View style={{ gap: 16 }}>
+        <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
+        <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={editing} placeholder="输入标签名称" placeholderTextColor={colors.placeholder}
+          value={name} onChangeText={setName} maxLength={40} editable={!saving}
+          style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
+        {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
+      </View>
+    </BottomSheetDialog>
     <StatsRangePicker visible={pickerVisible} mode={pickerMode} period={period} initialCustomStartDate={period.startDate} initialCustomEndDate={period.endDate} onClose={() => setPickerVisible(false)} onSelect={(range) => { setPeriod(range); setPickerVisible(false); }} />
   </>;
 }

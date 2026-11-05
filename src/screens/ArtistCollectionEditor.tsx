@@ -59,7 +59,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
     { text: '删除', style: 'destructive', onPress: async () => {
       if (!id || busy.current) return;
       busy.current = true; setSaving(true);
-      try { await db.artistCollections.delete(id); router.dismissTo('/artists'); }
+      try { await db.artistCollections.delete(id); router.dismissTo('/tag-management'); }
       catch (err) { showOperationFailedAlert('删除标签失败', '请重试。', err); }
       finally { busy.current = false; setSaving(false); }
     } },

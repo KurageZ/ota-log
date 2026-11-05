@@ -1,7 +1,6 @@
-import { MenuView } from '@expo/ui/community/menu';
+import { NativeAddToolbar } from '../native-add-toolbar';
 import React from 'react';
-import { ArtistCollectionsScreen } from '../../screens/ArtistCollectionsScreen';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ArtistsScreen from '../../../app/artists';
@@ -41,14 +40,14 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@expo/ui/community/menu', () => ({ MenuView: () => null }));
-jest.mock('../../screens/ArtistCollectionsScreen', () => ({ ArtistCollectionsScreen: () => null }));
+jest.mock('../SettingsMenu', () => ({ MenuCard: ({ children }: any) => children, MenuItem: () => null, SectionLabel: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: { getItem: jest.fn().mockResolvedValue('true') },
 }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: require('react-native').View }));
 jest.mock('../../theme/appTheme', () => ({
-  useAppTheme: () => ({ colors: new Proxy({}, { get: () => '#000' }), isDark: false }),
+  useAppTheme: () => ({ colors: new Proxy({}, { get: (_, key) => key === 'toolsMenu' || key === 'settingsMenu' ? {} : '#000' }), isDark: false }),
 }));
 jest.mock('../../utils/windowMode', () => ({ useWindowMode: () => ({ isWide: false }) }));
 jest.mock('../../../app/artists/[id]/index', () => ({ ArtistDetailScreen: () => null }));
@@ -72,24 +71,10 @@ describe('artist filter draft', () => {
   });
   afterEach(() => { act(() => renderer.unmount()); });
 
-  test('switches to collections and changes the create action without opening another page', () => {
-    const actions = () => renderer.root.findAllByType(Stack.Toolbar.MenuAction);
-    const createButton = () => renderer.root.findByType(Stack.Toolbar.Button).props;
-    expect(renderer.root.findByType(Stack.Toolbar).props.placement).toBe('right');
-    expect(renderer.root.findAllByType(MenuView)).toHaveLength(0);
-    expect(actions().map((action) => action.props.children)).toEqual(['全部艺人', '标签']);
-    expect(createButton().accessibilityLabel).toBe('新建艺人');
-    act(() => actions()[1].props.onPress());
-    expect(renderer.root.findByType(ArtistCollectionsScreen).props.embedded).toBe(true);
-    expect(renderer.root.findAllByType(SearchFilterBar)).toHaveLength(0);
-    expect(actions()[1].props.isOn).toBe(true);
-    expect(createButton().accessibilityLabel).toBe('新建标签');
-    act(() => createButton().onPress());
-    expect(router.push).toHaveBeenLastCalledWith('/artist-collections/new');
-    act(() => actions()[0].props.onPress());
-    expect(renderer.root.findAllByType(ArtistCollectionsScreen)).toHaveLength(0);
-    expect(createButton().accessibilityLabel).toBe('新建艺人');
-    act(() => createButton().onPress());
+  test('the artist toolbar creates an artist', () => {
+    const button = renderer.root.findByType(NativeAddToolbar);
+    expect(button.props.accessibilityLabel).toBe('新建艺人');
+    act(() => button.props.onPress());
     expect(router.push).toHaveBeenLastCalledWith('/artists/new');
   });
 
@@ -175,13 +160,6 @@ describe('artist filter draft', () => {
     await act(async () => { renderer = create(<ArtistsScreen />); });
     expect(ids()).toEqual(['person', 'group']);
     expect(search().activeFilters).toEqual([]);
-  });
-
-  test('retains the tag view across route remounts', async () => {
-    act(() => renderer.root.findAllByType(Stack.Toolbar.MenuAction)[1].props.onPress());
-    act(() => renderer.unmount());
-    await act(async () => { renderer = create(<ArtistsScreen />); });
-    expect(renderer.root.findByType(ArtistCollectionsScreen).props.embedded).toBe(true);
   });
 
   test('changes the list only on apply and restores applied values after cancel', () => {

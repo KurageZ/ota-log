@@ -134,6 +134,7 @@ function RootNavigator() {
       <Stack.Screen name="settings/widget" options={{ title: '小组件设置' }} />
       <Stack.Screen name="settings/artist-type-conversion" options={{ title: '艺人类型转换' }} />
       <Stack.Screen name="weibo" options={{ title: '微博抓取' }} />
+      <Stack.Screen name="tag-management" options={{ title: '标签管理' }} />
       <Stack.Screen name="tools/index" options={{ title: '工具箱' }} />
       <Stack.Screen name="tools/cheki-poses" options={{ title: '拍切姿势' }} />
       <Stack.Screen name="tools/cheki-crop" options={{ title: '拍立得自动裁切' }} />

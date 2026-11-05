@@ -1,5 +1,4 @@
 import { Platform } from 'react-native';
-import { ArtistCollectionsScreen } from '../../src/screens/ArtistCollectionsScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, ActivityIndicator,
@@ -7,7 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, router, useFocusEffect } from 'expo-router';
-import { ArtistManagementMenu } from '../../src/components/ArtistManagementMenu';
+import { NativeAddToolbar } from '../../src/components/native-add-toolbar';
 import { useDB } from '../../src/context/DBContext';
 import { Artist } from '../../src/types/models';
 import { resolveAvatarSource } from '../../src/utils/avatarSource';
@@ -36,7 +35,6 @@ import {
 } from '../../src/components/adaptive/MasterDetailLayout';
 import { ArtistDetailScreen } from './[id]/index';
 
-type FilterTab = 'all' | 'collections';
 type FavoriteFilter = 'favorite' | 'not_favorite' | null;
 type ArtistEventFilter = 'attended' | null;
 type ArtistTypeFilter = 'person' | 'group' | 'unset' | null;
@@ -60,7 +58,6 @@ const ARTIST_TYPE_NOTICE_DISMISSED_KEY = 'artist_type_notice_dismissed_v1';
 
 // Keep browsing state across route unmounts, scoped to the active database session.
 const browsingStates = new WeakMap<ReturnType<typeof useDB>, ArtistFilterDraft & {
-  view: FilterTab;
   searchQuery: string;
 }>();
 
@@ -68,14 +65,11 @@ export default function ArtistsScreen() {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
   const initialBrowsingState = useMemo(() => browsingStates.get(db) ?? {
-    ...EMPTY_ARTIST_FILTERS, view: 'all' as const, searchQuery: '',
+    ...EMPTY_ARTIST_FILTERS, searchQuery: '',
   }, [db]);
 
   const [artists, setArtists] = useState<Artist[]>([]);
-  const [filter, setFilter] = useState<FilterTab>(initialBrowsingState.view);
-  const showingCollections = filter === 'collections';
-  const createItem = () => router.push(showingCollections ? '/artist-collections/new' : '/artists/new');
-  const createLabel = showingCollections ? '新建标签' : '新建艺人';
+  const createArtist = () => router.push('/artists/new');
   const [tags, setTags] = useState<Array<{ id: string; name: string; artistIds: Set<string> }>>([]);
   const [tagId, setTagId] = useState<string | null>(initialBrowsingState.tagId);
   const [favoriteFilter, setFavoriteFilter] = useState<FavoriteFilter>(initialBrowsingState.favoriteFilter);
@@ -99,10 +93,10 @@ export default function ArtistsScreen() {
 
   useEffect(() => {
     browsingStates.set(db, {
-      view: filter, searchQuery, tagId, favoriteFilter,
+      searchQuery, tagId, favoriteFilter,
       hasChekiOnly, eventFilter, groupFilter, typeFilter,
     });
-  }, [db, filter, searchQuery, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
+  }, [db, searchQuery, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
 
   const parentNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -187,10 +181,6 @@ export default function ArtistsScreen() {
     }, [loadArtists])
   );
 
-  const handleFilterChange = useCallback((tab: FilterTab) => {
-    setFilter(tab);
-  }, []);
-
   const filterSections = useMemo<FilterSection[]>(() => [
     {
       key: 'type',
@@ -248,7 +238,6 @@ export default function ArtistsScreen() {
 
   const clearFilter = useCallback(() => {
     setSearchQuery('');
-    setFilter('all');
     setFavoriteFilter(null);
     setTagId(null);
     setHasChekiOnly(false);
@@ -336,14 +325,17 @@ export default function ArtistsScreen() {
           headerTintColor: colors.accent,
           headerTitleStyle: { color: colors.heading, fontWeight: '700' },
           headerRight: isWide || process.env.EXPO_OS === 'ios' ? undefined : () => (
-            <ArtistManagementMenu value={filter} onChange={handleFilterChange} onCreate={createItem} />
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建艺人" onPress={createArtist}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <AppIcon name="add" size={24} color={colors.accent} />
+            </TouchableOpacity>
           ),
         }}
       />
       <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: bg }}>
         <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
           <View
-            style={isWide && !showingCollections ? {
+            style={isWide ? {
               width: MASTER_PANE_WIDTH,
               flexShrink: 0,
               borderRightWidth: 1,
@@ -353,14 +345,13 @@ export default function ArtistsScreen() {
           {isWide ? (
             <MasterPaneHeader
               title="艺人管理"
-              action={<ArtistManagementMenu value={filter} onChange={handleFilterChange} onCreate={createItem} />}
-              actionLabel={createLabel}
-              onAction={createItem}
+              actionLabel="新建艺人"
+              onAction={createArtist}
               colors={colors}
             />
           ) : null}
           <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-          {!showingCollections && showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (
+          {showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (
             <View style={{
               marginBottom: 12, padding: 14, borderRadius: 14,
               backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder,
@@ -388,7 +379,7 @@ export default function ArtistsScreen() {
               </View>
             </View>
           ) : null}
-          {!showingCollections ? <SearchFilterBar
+          <SearchFilterBar
             keyword={searchQuery}
             onKeywordChange={setSearchQuery}
             placeholder="输入关键词搜索"
@@ -399,8 +390,8 @@ export default function ArtistsScreen() {
             activeFilters={activeSearchFilters}
             activeCount={activeSearchFilters.length}
             isDark={isDark}
-          /> : null}
-          {!showingCollections && loadFailed ? (
+          />
+          {loadFailed ? (
             <View
               style={{
                 marginBottom: 12,
@@ -429,7 +420,7 @@ export default function ArtistsScreen() {
           ) : null}
         </View>
 
-        {showingCollections ? <ArtistCollectionsScreen embedded /> : <FlatList
+        <FlatList
           contentInsetAdjustmentBehavior="automatic"
           data={filteredArtists}
           keyExtractor={(a) => a.id}
@@ -544,9 +535,9 @@ export default function ArtistsScreen() {
               </TouchableOpacity>
             );
           }}
-        />}
+        />
           </View>
-          {isWide && !showingCollections ? (
+          {isWide ? (
             <View
               style={{ flex: 1, minWidth: 0 }}
               onLayout={(event) => setDetailWidth(event.nativeEvent.layout.width)}
@@ -588,7 +579,7 @@ export default function ArtistsScreen() {
       </SafeAreaView>
 
       {process.env.EXPO_OS === 'ios' && !isWide ? (
-        <ArtistManagementMenu nativeToolbar value={filter} onChange={handleFilterChange} onCreate={createItem} />
+        <NativeAddToolbar accessibilityLabel="新建艺人" onPress={createArtist} />
       ) : null}
     </>
   );
