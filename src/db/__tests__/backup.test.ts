@@ -278,6 +278,14 @@ describe('backup artist background metadata support', () => {
     expect(await repositories.artistCollections.get(id)).toMatchObject({ name: '事务所' });
     expect((await repositories.artistCollections.resolveArtists(id)).map((artist) => artist.id).sort())
       .toEqual(['collection-group', 'collection-person']);
+    await repositories.artistCollections.save(id, '事务所', ['collection-group'], false);
+    const disabledBackup = await buildBackupData(repositories);
+    await restoreBackupData(repositories, disabledBackup as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect(await repositories.artistCollections.get(id)).toMatchObject({ auto_include_members: 0 });
+    expect((await repositories.artistCollections.resolveArtists(id)).map((artist) => artist.id)).toEqual(['collection-group']);
+    const oldCollections = backup.artist_collections.map(({ auto_include_members, ...collection }) => collection);
+    await restoreBackupData(repositories, { ...backup, artist_collections: oldCollections } as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect(await repositories.artistCollections.get(id)).toMatchObject({ auto_include_members: 1 });
     const { artist_collections, artist_collection_artists, ...legacy } = backup;
     await restoreBackupData(repositories, legacy as unknown as Parameters<typeof restoreBackupData>[1]);
     expect(await repositories.artistCollections.list()).toEqual([]);

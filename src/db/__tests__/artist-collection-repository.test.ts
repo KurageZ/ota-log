@@ -41,6 +41,28 @@ describe('artist collections', () => {
     expect(raw.pragma('foreign_key_check')).toEqual([]);
   });
 
+  test('v26 upgrade preserves collections and defaults automatic inclusion to enabled', async () => {
+    const id = await repo.save(null, '旧标签', ['g1']);
+    raw.exec('ALTER TABLE artist_collections DROP COLUMN auto_include_members; PRAGMA user_version = 26;');
+    await runMigrations(db);
+    expect(await repo.get(id)).toMatchObject({ name: '旧标签', auto_include_members: 1 });
+    expect((await repo.resolveArtists(id, '2026-10-21')).map((artist) => artist.id)).toEqual(['g1', 'p']);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
+  });
+
+  test('automatic inclusion can be disabled, persists across membership edits, and can be re-enabled', async () => {
+    const id = await repo.save(null, '手动标签', ['g1'], false);
+    expect((await repo.resolveArtists(id, '2026-10-21')).map((artist) => artist.id)).toEqual(['g1']);
+    expect(await repo.findByArtistId('p', '2026-10-21')).toEqual([]);
+    await repo.save(id, '改名', ['g1', 'p']);
+    expect(await repo.get(id)).toMatchObject({ auto_include_members: 0 });
+    expect((await repo.resolveArtists(id, '2026-10-21')).find((artist) => artist.id === 'p')).toMatchObject({ manual: 1, sourceNames: [] });
+    expect(await repo.findByArtistId('p', '2026-10-21')).toHaveLength(1);
+    await repo.save(id, '改名', ['g1'], true);
+    expect((await repo.resolveArtists(id, '2026-10-21')).map((artist) => artist.id)).toEqual(['g1', 'p']);
+    expect(await repo.findByArtistId('p', '2026-10-21')).toHaveLength(1);
+  });
+
   test('expands only current memberships, deduplicates concurrent groups, and preserves manual entries', async () => {
     const id = await repo.save(null, '事务所', ['g1', 'g2', 'p', 'unset', 'g1']);
     let artists = await repo.resolveArtists(id, '2026-10-21');

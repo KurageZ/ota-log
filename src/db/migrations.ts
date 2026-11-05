@@ -26,7 +26,7 @@ import {
 import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from './chekiWidgetGroupSchema';
 import { defaultChekiWidgetGroupName, type ChekiWidgetSlot } from '../types/chekiWidgetGroups';
 
-export const CURRENT_VERSION = 26;
+export const CURRENT_VERSION = 27;
 
 interface LegacyEventV17Row {
   id: string;
@@ -598,6 +598,9 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.withTransactionAsync(async () => {
         for (const statement of CHEKI_TAG_SCHEMA_STATEMENTS) await db.runAsync(statement);
       });
+    }
+    if (version >= 25 && version < 27) {
+      await db.runAsync('ALTER TABLE artist_collections ADD COLUMN auto_include_members INTEGER NOT NULL DEFAULT 1 CHECK (auto_include_members IN (0, 1))');
     }
     // Future versions: add more `if (version < N)` blocks here
   }

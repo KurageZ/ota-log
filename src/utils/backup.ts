@@ -639,8 +639,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
       }
       for (const collection of artist_collections) {
         await db.rawDb.runAsync(
-          'INSERT INTO artist_collections (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
-          [collection.id, collection.name, collection.created_at, collection.updated_at]);
+          'INSERT INTO artist_collections (id, name, created_at, updated_at, auto_include_members) VALUES (?, ?, ?, ?, ?)',
+          [collection.id, collection.name, collection.created_at, collection.updated_at, collection.auto_include_members ?? 1]);
       }
       for (const entry of artist_collection_artists) {
         await db.rawDb.runAsync(

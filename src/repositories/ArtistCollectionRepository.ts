@@ -7,6 +7,7 @@ import type { StatsDateRange } from '../utils/statsDateRange';
 export interface ArtistCollection {
   id: string;
   name: string;
+  auto_include_members: number;
   created_at: string;
   updated_at: string;
 }
@@ -37,7 +38,7 @@ export class ArtistCollectionRepository {
       `SELECT c.* FROM artist_collections c
        WHERE EXISTS (
          SELECT 1 FROM artist_collection_artists entry
-         WHERE entry.collection_id = c.id AND (entry.artist_id = ? OR EXISTS (
+         WHERE entry.collection_id = c.id AND (entry.artist_id = ? OR c.auto_include_members = 1 AND EXISTS (
            SELECT 1 FROM artist_group_memberships membership
            WHERE membership.group_artist_id = entry.artist_id
              AND membership.person_artist_id = ?
@@ -51,16 +52,16 @@ export class ArtistCollectionRepository {
     return this.db.getFirstAsync('SELECT * FROM artist_collections WHERE id = ?', [id]);
   }
 
-  async save(id: string | null, name: string, artistIds: string[]): Promise<string> {
+  async save(id: string | null, name: string, artistIds: string[], autoIncludeMembers?: boolean): Promise<string> {
     const trimmedName = name.trim();
     if (!trimmedName || trimmedName.length > 40) throw new Error('标签名称需要为 1–40 个字符');
     const collectionId = id ?? generateId();
     const timestamp = new Date().toISOString();
     await this.db.withTransactionAsync(async () => {
       if (id) {
-        await this.db.runAsync('UPDATE artist_collections SET name = ?, updated_at = ? WHERE id = ?', [trimmedName, timestamp, id]);
+        await this.db.runAsync('UPDATE artist_collections SET name = ?, updated_at = ?, auto_include_members = COALESCE(?, auto_include_members) WHERE id = ?', [trimmedName, timestamp, autoIncludeMembers === undefined ? null : Number(autoIncludeMembers), id]);
       } else {
-        await this.db.runAsync('INSERT INTO artist_collections (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', [collectionId, trimmedName, timestamp, timestamp]);
+        await this.db.runAsync('INSERT INTO artist_collections (id, name, created_at, updated_at, auto_include_members) VALUES (?, ?, ?, ?, ?)', [collectionId, trimmedName, timestamp, timestamp, Number(autoIncludeMembers ?? true)]);
       }
       await this.db.runAsync('DELETE FROM artist_collection_artists WHERE collection_id = ?', [collectionId]);
       for (const artistId of new Set(artistIds)) {
@@ -84,7 +85,7 @@ export class ArtistCollectionRepository {
         FROM artist_collection_artists c
         JOIN artists g ON g.id = c.artist_id AND g.artist_type = 'group'
         JOIN artist_group_memberships m ON m.group_artist_id = g.id
-        WHERE c.collection_id = ? AND (m.start_date IS NULL OR m.start_date <= ?)
+        WHERE c.collection_id = ? AND (SELECT auto_include_members FROM artist_collections WHERE id = c.collection_id) = 1 AND (m.start_date IS NULL OR m.start_date <= ?)
           AND (m.end_date IS NULL OR m.end_date >= ?)
       )
       SELECT a.*, b.parent_artist_id AS parent_id, s.manual, s.source_name FROM sources s

@@ -22,7 +22,7 @@ describe('cheki tags', () => {
     const item = (await records.findRecordById(record.id))!.items[0];
     await records.addOrReplaceItemImage(item.id, 'front', 'file:///front.jpg');
     const before = await records.findRecordById(record.id);
-    raw.exec('DROP TABLE cheki_item_tags; DROP TABLE cheki_tags; PRAGMA user_version = 25;');
+    raw.exec('ALTER TABLE artist_collections DROP COLUMN auto_include_members; DROP TABLE cheki_item_tags; DROP TABLE cheki_tags; PRAGMA user_version = 25;');
     await runMigrations(db);
     expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(await records.findRecordById(record.id)).toEqual(before);

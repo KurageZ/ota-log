@@ -1,3 +1,4 @@
+import { AppSwitch } from '../src/components/AppSwitch';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, SectionList, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
@@ -33,6 +34,7 @@ export default function TagManagementScreen() {
   const [reload, setReload] = useState(0);
   const [creating, setCreating] = useState<'choose' | TagKind | null>(null);
   const [name, setName] = useState('');
+  const [autoIncludeMembers, setAutoIncludeMembers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -60,12 +62,12 @@ export default function TagManagementScreen() {
     return () => { active = false; };
   }, [db, reload]));
 
-  const openCreate = () => { setName(query.trim()); setSaveError(null); setCreating('choose'); };
+  const openCreate = () => { setName(query.trim()); setAutoIncludeMembers(true); setSaveError(null); setCreating('choose'); };
   const save = async () => {
     if (busy.current || (creating !== 'artist' && creating !== 'cheki')) return;
     busy.current = true; setSaving(true); setSaveError(null);
     try {
-      if (creating === 'artist') await db.artistCollections.save(null, name, []);
+      if (creating === 'artist') await db.artistCollections.save(null, name, [], autoIncludeMembers);
       else await db.chekiTags.save(null, name);
       setCreating(null); setQuery(''); setReload((value) => value + 1);
     } catch (err) { setSaveError(String(err)); }
@@ -119,6 +121,10 @@ export default function TagManagementScreen() {
         <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={creating === 'artist' || creating === 'cheki'}
           placeholder="输入标签名称" placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} maxLength={40} editable={!saving}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
+        {creating === 'artist' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>
+          <AppSwitch accessibilityLabel="自动包含所属艺人" value={autoIncludeMembers} onValueChange={setAutoIncludeMembers} disabled={saving} />
+        </View> : null}
         {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
       </View>}
     </BottomSheetDialog>

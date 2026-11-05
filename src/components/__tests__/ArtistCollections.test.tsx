@@ -1,8 +1,9 @@
+import { AppSwitch } from '../AppSwitch';
 import { ArtistCollectionsScreen } from '../../screens/ArtistCollectionsScreen';
 import { OshiAvatar } from '../Oshi';
 import { TrendBarChart } from '../TrendBarChart';
 import React from 'react';
-import { Alert, FlatList, Platform, Text, TextInput, TouchableOpacity } from 'react-native';
+import { Alert, FlatList, SectionList, Platform, Text, TextInput, TouchableOpacity } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { Stack, router } from 'expo-router';
@@ -17,8 +18,8 @@ const mockArtist = { avatar_uri: null, aliases: [], id: 'person', name: '个人'
 const mockDb = {
   artists: { findById: jest.fn(async () => mockArtist), findAll: jest.fn(async () => [mockArtist]) },
   artistCollections: {
-    list: jest.fn(async () => [{ id: 'collection', name: '标签' }]),
-    get: jest.fn(async () => ({ id: 'collection', name: '标签' })),
+    list: jest.fn(async () => [{ id: 'collection', name: '标签', auto_include_members: 1 }]),
+    get: jest.fn(async () => ({ id: 'collection', name: '标签', auto_include_members: 1 })),
     resolveArtists: jest.fn(async () => [mockArtist]),
     statistics: jest.fn(async () => ({ activityCount: 1, ticketSpend: 100, missingTicketCount: 0, chekiCount: 2, chekiSpend: 100, ranking: [], trend: [] as Array<{ date: string; activityCount: number; chekiCount: number }> })),
     delete: jest.fn(async () => {}),
@@ -85,7 +86,7 @@ describe('artist collection screens', () => {
     await act(async () => button('新建标签标').props.onPress());
     expect(renderer.root.findByType(TextInput).props.value).toBe('标');
     await act(async () => button('新建标签标').props.onPress());
-    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '标', ['person']);
+    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '标', ['person'], true);
     expect(renderer.root.findByType(TextInput).props.value).toBe('');
     mockWidth = 800;
     act(() => renderer.update(<ArtistCollectionsScreen artistId="person" />));
@@ -99,13 +100,13 @@ describe('artist collection screens', () => {
     expect(button('创建标签').props.disabled).toBe(true);
     act(() => input().props.onChangeText('新标签'));
     await act(async () => button('创建标签').props.onPress());
-    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '新标签', []);
+    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '新标签', [], true);
     expect(button('创建标签')).toBeUndefined();
   });
 
   test('detail uses single-column artist rows and opens artist details', async () => {
     await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
-    const list = renderer.root.findByType(FlatList);
+    const list = renderer.root.findByType(SectionList);
     expect(list.props.numColumns).toBeUndefined();
     expect(list.props.columnWrapperStyle).toBeUndefined();
     const row = button('个人，随 团体 包含');
@@ -141,10 +142,34 @@ describe('artist collection screens', () => {
     await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
     act(() => button('标签操作').props.onPress());
     act(() => button('多选移出').props.onPress());
-    expect(renderer.root.findByType(FlatList).props.data.map((artist: any) => artist.id)).toEqual(['first', 'second']);
-    act(() => button('第一个人，手动收录').props.onPress());
+    expect(renderer.root.findByType(SectionList).props.sections.flatMap((section: any) => section.data.map((artist: any) => artist.id))).toEqual(['first', 'second']);
+    act(() => button('第一个人').props.onPress());
     await act(async () => button('移出所选 1 位').props.onPress());
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith('collection', '标签', ['second']);
+  });
+
+  test('actions save the automatic inclusion switch and renders separate inclusion headings', async () => {
+    mockDb.artistCollections.resolveArtists.mockResolvedValueOnce([{ ...mockArtist, id: 'group', name: '团体', manual: 1, sourceNames: [] }, mockArtist]);
+    await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
+    expect(renderer.root.findByType(SectionList).props.sections.map((section: any) => section.title)).toEqual(['手动收录', '自动收录']);
+    expect(button('团体')).toBeDefined();
+    act(() => button('标签操作').props.onPress());
+    expect(renderer.root.findByType(AppSwitch).props.value).toBe(true);
+    await act(async () => renderer.root.findByType(AppSwitch).props.onValueChange(false));
+    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith('collection', '标签', ['group'], false);
+  });
+
+  test('failed automatic inclusion save stays in actions and permits retry', async () => {
+    await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
+    act(() => button('标签操作').props.onPress());
+    mockDb.artistCollections.save.mockRejectedValueOnce(new Error('disk full'));
+    await act(async () => renderer.root.findByType(AppSwitch).props.onValueChange(false));
+    expect(renderer.root.findByType(AppSwitch).props.value).toBe(true);
+    expect(renderer.root.findAllByType(Text).some((node) => String(node.props.children).includes('disk full'))).toBe(true);
+    await act(async () => renderer.root.findByType(AppSwitch).props.onValueChange(false));
+    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith('collection', '标签', [], false);
+    act(() => button('编辑标签').props.onPress());
+    expect(renderer.root.findAllByType(AppSwitch)).toHaveLength(0);
   });
 
   test('rename preserves manual membership and delete returns to tag management', async () => {
@@ -153,7 +178,7 @@ describe('artist collection screens', () => {
     act(() => button('标签操作').props.onPress());
     act(() => button('编辑标签').props.onPress());
     act(() => renderer.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!.props.onChangeText('改名'));
-    await act(async () => button('保存名称').props.onPress());
+    await act(async () => button('保存标签').props.onPress());
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith('collection', '改名', ['person']);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     act(() => button('标签操作').props.onPress());
@@ -169,7 +194,7 @@ describe('artist collection screens', () => {
     await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
     act(() => button('添加艺人').props.onPress());
     expect(button('添加所选 0 位')).toBeDefined();
-    expect(renderer.root.findByType(FlatList).props.data).toHaveLength(1);
+    expect(renderer.root.findByType(SectionList).props.sections[0].data).toHaveLength(1);
   });
 
   test('membership action does not navigate into details', async () => {
@@ -196,7 +221,7 @@ describe('artist collection screens', () => {
     expect(renderer.root.findByType(TextInput).props.value).toBe('我的标签');
     expect(renderer.root.findByType(ArtistSearchPicker).props.selectedIds).toEqual(['person']);
     await act(async () => { await save(); });
-    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '我的标签', ['person']);
+    expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '我的标签', ['person'], true);
     expect(router.replace).toHaveBeenCalledWith('/artist-collections/collection');
   });
 
@@ -209,7 +234,7 @@ describe('artist collection screens', () => {
     });
     const save = renderer.root.findByType(Stack.Screen).props.options.headerRight().props.onPress;
     await act(async () => { await save(); });
-    expect(mockDb.artistCollections.save).toHaveBeenCalledWith(null, '我的标签', ['person']);
+    expect(mockDb.artistCollections.save).toHaveBeenCalledWith(null, '我的标签', ['person'], true);
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(router.replace).not.toHaveBeenCalled();
     expect(renderer.root.findByType(Stack.Screen).props.options.headerRight().props.disabled).toBe(true);

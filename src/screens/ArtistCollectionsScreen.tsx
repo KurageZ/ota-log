@@ -1,3 +1,4 @@
+import { AppSwitch } from '../components/AppSwitch';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect } from 'expo-router';
@@ -25,6 +26,7 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
   const cardWidth = (width - (columns - 1) * 12) / columns;
   const [query, setQuery] = useState('');
   const [name, setName] = useState('');
+  const [autoIncludeMembers, setAutoIncludeMembers] = useState(true);
   const [creating, setCreating] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [collections, setCollections] = useState<CollectionRow[]>([]);
@@ -59,7 +61,7 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
   }, [db, artistId, reload]));
 
   const create = () => {
-    setName(query.trim());
+    setName(query.trim()); setAutoIncludeMembers(true);
     setSaveError(null);
     setCreating(true);
   };
@@ -69,7 +71,7 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
     setSaving(true);
     setSaveError(null);
     try {
-      await db.artistCollections.save(null, value, artistId ? [artistId] : []);
+      await db.artistCollections.save(null, value, artistId ? [artistId] : [], autoIncludeMembers);
       setCreating(false);
       setQuery('');
       setReload((current) => current + 1);
@@ -147,6 +149,10 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
         <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={creating} placeholder="输入标签名称"
           placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} maxLength={40} editable={!saving}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>
+          <AppSwitch accessibilityLabel="自动包含所属艺人" value={autoIncludeMembers} onValueChange={setAutoIncludeMembers} disabled={saving} />
+        </View>
         {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
       </View>
     </BottomSheetDialog>

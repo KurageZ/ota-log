@@ -1,14 +1,15 @@
+import { AppSwitch } from '../../../src/components/AppSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { BottomSheetAction, BottomSheetDialog } from '../../../src/components/BottomSheetDialog';
 import { NativeTextToolbar } from '../../../src/components/native-text-toolbar';
-import { MenuCard, MenuItem } from '../../../src/components/SettingsMenu';
+import { MenuCard, MenuItem, MenuIconTile, MenuRowSeparator, SectionLabel } from '../../../src/components/SettingsMenu';
 import { SearchCreateField } from '../../../src/components/SearchCreateField';
 import { filterArtistsByQuery } from '../../../src/utils/filter';
 import type { Artist } from '../../../src/types/models';
 import { TrendBarChart } from '../../../src/components/TrendBarChart';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, SectionList, Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useDB } from '../../../src/context/DBContext';
@@ -119,13 +120,17 @@ export default function ArtistCollectionDetailScreen() {
   };
   const toggle = (artistId: string) => setSelectedIds((current) => current.includes(artistId)
     ? current.filter((value) => value !== artistId) : [...current, artistId]);
-  const save = async (nextName: string, ids: string[]) => {
+  const save = async (nextName: string, ids: string[], autoInclude?: boolean) => {
     if (busy.current) return;
     busy.current = true;
     setSaving(true);
     setSaveError(null);
     try {
-      await db.artistCollections.save(id, nextName, ids);
+      if (autoInclude === undefined) await db.artistCollections.save(id, nextName, ids);
+      else await db.artistCollections.save(id, nextName, ids, autoInclude);
+      if (autoInclude !== undefined) setData((current) => current && ({
+        ...current, collection: { ...current.collection, auto_include_members: Number(autoInclude) },
+      }));
       setEditing(false);
       setMode('browse');
       setSelectedIds([]);
@@ -163,7 +168,7 @@ export default function ArtistCollectionDetailScreen() {
   } : {
     label: '更多', accessibilityLabel: '标签操作', icon: 'more' as const,
     disabled: !data || loading || Boolean(error) || saving,
-    onPress: () => setActionsVisible(true),
+    onPress: () => { setSaveError(null); setActionsVisible(true); },
   };
 
   return <>
@@ -179,8 +184,14 @@ export default function ArtistCollectionDetailScreen() {
       ),
     }} />
     <NativeTextToolbar right={headerAction} />
-    <FlatList
-      data={view === 'artists' && !loading && !error ? rows : []}
+    <SectionList
+      sections={view === 'artists' && !loading && !error ? (selecting ? [{ title: '', data: rows }] : [
+        { title: '手动收录', data: rows.filter((artist) => members.get(artist.id)!.manual) },
+        { title: '自动收录', data: rows.filter((artist) => !members.get(artist.id)!.manual) },
+      ]).filter((section) => section.data.length) : []}
+      stickySectionHeadersEnabled={false}
+      renderSectionHeader={({ section }) => section.title ? <ReadingContainer><SectionLabel label={section.title} /></ReadingContainer> : null}
+      renderSectionFooter={() => <View style={{ height: 20 }} />}
       keyExtractor={(artist) => artist.id}
       contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.screen }}
@@ -219,37 +230,38 @@ export default function ArtistCollectionDetailScreen() {
           : mode === 'remove' ? '没有可移出的手动收录艺人' : '这个标签还没有收录艺人'}</Text>
         {mode === 'browse' && !query.trim() ? <BottomSheetAction label="添加艺人" onPress={() => startSelection('add')} /> : null}
       </ReadingContainer>}
-      renderItem={({ item: artist, index }) => {
+      renderItem={({ item: artist, index, section }) => {
         const member = members.get(artist.id);
-        const source = [member?.manual ? '手动收录' : '', member?.sourceNames.length ? `随 ${member.sourceNames.join('、')} 包含` : ''].filter(Boolean).join(' · ');
+        const source = member?.sourceNames.length ? `随 ${member.sourceNames.join('、')} 包含` : '';
         const display = getArtistDisplayText({ artist, mode: 'management' });
         const isOshi = artist.id === data?.oshiId;
-        const isLast = index === rows.length - 1;
+        const isFirst = index === 0;
+        const isLast = index === section.data.length - 1;
         return <ReadingContainer>
           <View style={{ backgroundColor: colors.card,
-            borderTopLeftRadius: index === 0 ? 18 : 0, borderTopRightRadius: index === 0 ? 18 : 0,
+            borderTopLeftRadius: isFirst ? 18 : 0, borderTopRightRadius: isFirst ? 18 : 0,
             borderBottomLeftRadius: isLast ? 18 : 0, borderBottomRightRadius: isLast ? 18 : 0,
             overflow: 'hidden' }}>
-            <View style={{ borderBottomWidth: isLast ? 0 : 1, borderBottomColor: colors.divider }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: isLast ? 0 : 1, borderBottomColor: colors.divider }}>
               <TouchableOpacity accessibilityRole={selecting ? 'checkbox' : 'button'} accessibilityLabel={`${artist.name}${source ? `，${source}` : ''}`}
                 accessibilityState={{ checked: selecting ? selectedIds.includes(artist.id) : undefined, disabled: saving }}
                 disabled={saving} activeOpacity={0.7}
                 onPress={() => selecting ? toggle(artist.id) : router.push(`/artists/${artist.id}`)}
                 onLongPress={!selecting && member?.manual ? () => { startSelection('remove'); setSelectedIds([artist.id]); } : undefined}
-                style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12, opacity: saving ? 0.5 : 1 }}>
+                style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12, opacity: saving ? 0.5 : 1 }}>
                 <OshiAvatar source={resolveAvatarSource(artist.avatar_uri)} size={40} isOshi={isOshi} name={display.title} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.text, fontSize: 15, fontWeight: '600' }}>{display.title}</Text>
                     {isOshi ? <OshiBadge /> : null}
                   </View>
-                  {source ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>{source}</Text> : null}
+                  {source ? <Text numberOfLines={2} style={{ color: colors.textSecondary, fontSize: 12, marginTop: 1 }}>{source}</Text> : null}
                 </View>
                 {selecting ? <AppIcon name="checkbox" variant={selectedIds.includes(artist.id) ? 'selected' : 'unselected'} size={22} color={colors.accent} /> : null}
               </TouchableOpacity>
               {!selecting && member && !member.manual ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`单独保留${artist.name}`}
                 disabled={saving || loading} onPress={() => void save(data!.collection.name, [...manualIds, artist.id])}
-                style={{ minHeight: 44, paddingHorizontal: 16, alignSelf: 'flex-end', justifyContent: 'center' }}><Text style={{ color: colors.accent, fontSize: 13 }}>单独保留</Text></TouchableOpacity> : null}
+                style={{ minHeight: 44, paddingHorizontal: 16, flexShrink: 0, justifyContent: 'center' }}><Text style={{ color: colors.accent, fontSize: 13 }}>单独保留</Text></TouchableOpacity> : null}
             </View>
           </View>
         </ReadingContainer>;
@@ -308,18 +320,26 @@ export default function ArtistCollectionDetailScreen() {
         onPress={() => void save(data.collection.name, mode === 'add' ? [...new Set([...manualIds, ...selectedIds])]
           : manualIds.filter((artistId) => !selectedIds.includes(artistId)))} />
     </ReadingContainer> : null}
-    <BottomSheetDialog visible={actionsVisible} title="标签操作" onClose={() => setActionsVisible(false)}>
+    <BottomSheetDialog visible={actionsVisible} title="标签操作" dismissible={!saving} onClose={() => setActionsVisible(false)}>
       <MenuCard>
-        <MenuItem icon="add" label="添加艺人" accessibilityLabel="添加艺人" onPress={() => startSelection('add')} />
-        <MenuItem icon="checkbox" label="多选移出" accessibilityLabel="多选移出" disabled={!manualIds.length} onPress={() => startSelection('remove')} />
-        <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" onPress={() => {
+        <MenuItem icon="add" label="添加艺人" accessibilityLabel="添加艺人" disabled={saving || loading} onPress={() => startSelection('add')} />
+        <MenuItem icon="checkbox" label="多选移出" accessibilityLabel="多选移出" disabled={saving || loading || !manualIds.length} onPress={() => startSelection('remove')} />
+        <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" disabled={saving || loading} onPress={() => {
           setActionsVisible(false); setName(data!.collection.name); setSaveError(null); setEditing(true);
         }} />
-        <MenuItem icon="trash" label="删除标签" accessibilityLabel="删除标签" tint={colors.danger} isLast onPress={removeTag} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 }}>
+          <MenuIconTile name="artist" tint={colors.accent} />
+          <Text style={{ flex: 1, paddingRight: 12, fontSize: 15, fontWeight: '500', color: colors.text }}>自动包含所属艺人</Text>
+          <AppSwitch accessibilityLabel="自动包含所属艺人" value={Boolean(data?.collection.auto_include_members)}
+            onValueChange={(value) => void save(data!.collection.name, manualIds, value)} disabled={saving || loading} />
+        </View>
+        <MenuRowSeparator />
+        <MenuItem icon="trash" disabled={saving || loading} label="删除标签" accessibilityLabel="删除标签" tint={colors.danger} isLast onPress={removeTag} />
       </MenuCard>
+      {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger, marginTop: 12 }}>{saveError}</Text> : null}
     </BottomSheetDialog>
     <BottomSheetDialog visible={editing} title="编辑标签" dismissible={!saving} onClose={() => setEditing(false)}
-      footer={<BottomSheetAction label="保存名称" loading={saving} disabled={!name.trim() || loading || !!error}
+      footer={<BottomSheetAction label="保存标签" loading={saving} disabled={!name.trim() || loading || !!error}
         onPress={() => void save(name, manualIds)} />}>
       <View style={{ gap: 16 }}>
         <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>

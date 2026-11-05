@@ -76,7 +76,7 @@ describe('unified tag management', () => {
     await act(async () => button('创建标签').props.onPress());
     expect(input().props.value).toBe('新标签');
     await act(async () => button('创建标签').props.onPress());
-    expect(repository.save).toHaveBeenLastCalledWith(null, '新标签', ...(kind === 'artist' ? [[]] : []));
+    expect(repository.save).toHaveBeenLastCalledWith(null, '新标签', ...(kind === 'artist' ? [[], true] : []));
     expect((kind === 'artist' ? mockDb.chekiTags : mockDb.artistCollections).save).not.toHaveBeenCalled();
     expect(button('创建标签')).toBeUndefined();
   });

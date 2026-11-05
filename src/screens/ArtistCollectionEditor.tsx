@@ -1,3 +1,4 @@
+import { AppSwitch } from '../components/AppSwitch';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Stack, router } from 'expo-router';
@@ -13,6 +14,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
   const db = useDB();
   const { colors, isDark } = useAppTheme();
   const [name, setName] = useState('');
+  const [autoIncludeMembers, setAutoIncludeMembers] = useState(true);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
@@ -36,6 +38,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
       if (!active) return;
       setArtists(all); setOshiId(config.oshi_artist_id);
       setName(collection?.name ?? '');
+      setAutoIncludeMembers(collection ? Boolean(collection.auto_include_members) : true);
       setSelectedIds(id ? resolved.filter((artist) => artist.manual).map((artist) => artist.id) : all.filter((artist) => artist.id === initialArtistId).map((artist) => artist.id));
     })().catch((err: unknown) => { if (active) setError(String(err)); })
       .finally(() => { if (active) setLoading(false); });
@@ -46,7 +49,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
     if (busy.current) return;
     busy.current = true; setSaving(true);
     try {
-      const savedId = await db.artistCollections.save(id ?? null, name, selectedIds);
+      const savedId = await db.artistCollections.save(id ?? null, name, selectedIds, autoIncludeMembers);
       if (id || Platform.OS === 'android') router.back();
       else router.replace(`/artist-collections/${savedId}`);
     } catch (err) {
@@ -71,6 +74,10 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
       <ReadingContainer style={{ gap: 20 }}>
         {loading ? <ActivityIndicator color={colors.accent} /> : error ? <><Text selectable style={{ color: colors.danger }}>{error}</Text><TouchableOpacity onPress={() => setReload((value) => value + 1)}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity></> : <>
           <View style={{ gap: 8 }}><Text style={{ color: colors.text, fontWeight: '600' }}>标签名称</Text><TextInput accessibilityLabel="标签名称" value={name} onChangeText={setName} maxLength={40} editable={!saving} placeholder="例如：事务所 A、喜欢的主唱" placeholderTextColor={colors.textMuted} style={{ color: colors.text, backgroundColor: colors.input, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: 12, padding: 14 }} /></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>
+            <AppSwitch accessibilityLabel="自动包含所属艺人" value={autoIncludeMembers} onValueChange={setAutoIncludeMembers} disabled={saving} />
+          </View>
           <View pointerEvents={saving ? 'none' : 'auto'}><ArtistSearchPicker artists={artists} lookup={artists} selectedIds={selectedIds} oshiArtistId={oshiId} isDark={isDark} searchValue={search} onSearchChange={setSearch} selectedLabel="手动收录" onSelectArtist={(artist) => setSelectedIds((ids) => [...new Set([...ids, artist.id])])} onRemoveArtist={(artist) => setSelectedIds((ids) => ids.filter((value) => value !== artist.id))} /></View>
           {id ? <TouchableOpacity disabled={saving} onPress={remove} style={{ paddingVertical: 16 }}><Text style={{ color: colors.danger, textAlign: 'center' }}>删除标签</Text></TouchableOpacity> : null}
         </>}
