@@ -3,6 +3,8 @@ import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useAppTheme } from '../theme/appTheme';
 import { Artist, Event } from '../types/models';
+import { ChekiTagOptionList } from './ChekiTagOptionList';
+import { SearchCreateField } from './SearchCreateField';
 import { EventSearchPicker } from './EventSearchPicker';
 import { ArtistSearchPicker } from './ArtistSearchPicker';
 import { BottomSheetDialog, BottomSheetAction } from './BottomSheetDialog';
@@ -44,6 +46,7 @@ export interface FilterSection {
   /** 设置后，该分区改用共享的 ArtistSearchPicker 渲染艺人选择 */
   artistSearch?: ArtistSearchSectionConfig;
   eventSearch?: { events: Event[] };
+  searchPlaceholder?: string;
   /** 标题下方、选择器/已选中区域上方的附加内容（例如批量快捷 chip） */
   beforeContent?: ReactNode;
   /** 设置后，该分区改为渲染多组独立 chip 行，不再渲染 options 的默认 chips */
@@ -202,12 +205,16 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
           fontSize: 14,
           color: colors.text,
         } as const;
-        const options = section.options ?? [];
+        const allOptions = section.options ?? [];
+        const query = (drafts[section.key] ?? '').trim().toLocaleLowerCase();
+        const options = section.searchPlaceholder && query
+          ? allOptions.filter((option) => option.label.toLocaleLowerCase().includes(query))
+          : allOptions;
 
         const selectedValues = section.values ?? (section.value != null ? [section.value] : []);
         const selectedSet = new Set(selectedValues);
         const showAllChip = !section.input;
-        const showSearchPicker = Boolean(section.artistSearch || section.eventSearch);
+        const showSearchPicker = Boolean(section.artistSearch || section.eventSearch || section.searchPlaceholder);
 
         return (
           <View key={section.key} style={{ marginBottom: 18 }}>
@@ -275,6 +282,31 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
                 }}
               />
             ) : null}
+
+            {section.searchPlaceholder ? (() => {
+              const selectedOptions = allOptions.filter((option) => selectedSet.has(option.value));
+              const candidates = options.filter((option) => !selectedSet.has(option.value));
+              const visibleCandidates = candidates.slice(0, query ? 80 : 32);
+              const toggle = (value: string) => {
+                const selected = selectedSet.has(value);
+                if (section.multiple) {
+                  section.onValuesChange?.(selected ? selectedValues.filter((id) => id !== value) : [...selectedValues, value]);
+                } else setSectionValue(section, selected ? null : value);
+              };
+              return <>
+                {selectedOptions.length ? <View style={{ marginBottom: 10 }}>
+                  <Text style={{ marginBottom: 6, fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>已选中</Text>
+                  <ChekiTagOptionList options={selectedOptions} selected onPress={toggle} />
+
+                </View> : null}
+                <SearchCreateField searchValue={drafts[section.key] ?? ''} onSearchChange={(text) => setDrafts((prev) => ({ ...prev, [section.key]: text }))}
+                  placeholder={section.searchPlaceholder} inputVariant="bottomSheet" />
+                <ChekiTagOptionList options={visibleCandidates} onPress={toggle}>
+                  {!candidates.length ? <Text style={{ padding: 14, textAlign: 'center', fontSize: 13, color: colors.textMuted }}>{query ? '没有匹配的标签' : '暂无可选标签'}</Text> : null}
+                  {candidates.length > visibleCandidates.length ? <Text style={{ padding: 12, textAlign: 'center', fontSize: 12, color: colors.textMuted }}>还有 {candidates.length - visibleCandidates.length} 个标签，输入关键词继续筛选</Text> : null}
+                </ChekiTagOptionList>
+              </>;
+            })() : null}
 
             {section.input ? (
               <BottomSheetTextInput

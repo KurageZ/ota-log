@@ -1,3 +1,4 @@
+import { ChekiTagRepository } from '../../repositories/ChekiTagRepository';
 import { ArtistCollectionRepository } from '../../repositories/ArtistCollectionRepository';
 import Database from 'better-sqlite3';
 import { Directory, File } from 'expo-file-system';
@@ -122,6 +123,7 @@ function createRepositories(rawDb: Database.Database): Repositories {
     rawDb: rawDbAdapter as Repositories['rawDb'],
     artists: new ArtistRepository(rawDbAdapter as Repositories['rawDb']),
     artistCollections: new ArtistCollectionRepository(rawDbAdapter as Repositories['rawDb']),
+    chekiTags: new ChekiTagRepository(rawDbAdapter as Repositories['rawDb']),
     events: new EventRepository(rawDbAdapter as Repositories['rawDb']),
     eventSchedules: new EventScheduleRepository(rawDbAdapter as Repositories['rawDb']),
     trips: new TripRepository(rawDbAdapter as Repositories['rawDb']),
@@ -281,7 +283,25 @@ describe('backup artist background metadata support', () => {
     expect(await repositories.artistCollections.list()).toEqual([]);
   });
 
-  test('buildBackupData includes artist background metadata', async () => {
+  test('cheki tags round-trip including imageless items; old backups restore no tags', async () => {
+    const record = await repositories.chekiRecords.createRecord({ quantity: 2 });
+    const items = (await repositories.chekiRecords.findRecordById(record.id))!.items;
+    const id = await repositories.chekiTags.save(null, '生日衣装');
+    await repositories.chekiTags.changeItems(items.map((item) => item.id), [id], 'add');
+    const backup = await buildBackupData(repositories);
+    expect(backup.cheki_tags).toHaveLength(1);
+    expect(backup.cheki_item_tags).toHaveLength(2);
+    const restored = await buildRestoredBackupData(backup as unknown as Parameters<typeof buildRestoredBackupData>[0], new Map());
+    await restoreBackupData(repositories, restored);
+    expect(await repositories.chekiTags.entries()).toHaveLength(2);
+    expect(await repositories.chekiTags.findByItemId(items[0].id)).toEqual([expect.objectContaining({ name: '生日衣装' })]);
+    const { cheki_tags, cheki_item_tags, ...legacy } = backup;
+    await restoreBackupData(repositories, legacy as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect(await repositories.chekiTags.list()).toEqual([]);
+    expect((await repositories.chekiRecords.findRecordById(record.id))!.items).toHaveLength(2);
+  });
+
+  test('buildBackupData includes artist background metadata' , async () => {
     rawDb.prepare(
       `INSERT INTO artists (id, name, short_name, artist_type, avatar_uri, background_uri, background_color, url, is_favorite, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

@@ -1,3 +1,6 @@
+import { ReadingContainer } from '../../../../src/components/adaptive/AppContainers';
+import { ChekiTagPicker } from '../../../../src/components/ChekiTagPicker';
+import type { ChekiTag } from '../../../../src/repositories/ChekiTagRepository';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -53,8 +56,12 @@ export default function EditChekiItemScreen() {
   const initialSnapshotRef = useRef('');
   const [allowNavigation, setAllowNavigation] = useState(false);
 
+  const [tags, setTags] = useState<ChekiTag[]>([]);
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const [item, setItem] = useState<ChekiItemWithImages | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [importingSide, setImportingSide] = useState<ChekiImageSide | null>(null);
   const [frontUri, setFrontUri] = useState<string | null>(null);
@@ -79,8 +86,11 @@ export default function EditChekiItemScreen() {
   useEffect(() => {
     let active = true;
     void (async () => {
+      setLoading(true); setLoadError(null);
       if (!id) return;
-      const nextItem = await db.chekiRecords.findItemById(id);
+      const [nextItem, nextTags, joinedTags] = await Promise.all([
+        db.chekiRecords.findItemById(id), db.chekiTags.list(), db.chekiTags.findByItemId(id),
+      ]);
       if (!active) return;
       if (!nextItem) {
         setItem(null);
@@ -89,6 +99,7 @@ export default function EditChekiItemScreen() {
       }
       const nextFront = nextItem.images.find((image) => image.side === 'front')?.photo_uri ?? null;
       const nextBack = nextItem.images.find((image) => image.side === 'back')?.photo_uri ?? null;
+      setTags(nextTags); setTagIds(joinedTags.map((tag) => tag.id));
       setItem(nextItem);
       setFrontUri(nextFront);
       setBackUri(nextBack);
@@ -103,13 +114,16 @@ export default function EditChekiItemScreen() {
         notes: nextItem.notes ?? '',
         isFavorite: nextItem.is_favorite === 1,
         spec: nextItem.spec,
+        tagIds: joinedTags.map((tag) => tag.id),
       });
       setLoading(false);
-    })();
+    })().catch((error: unknown) => {
+      if (active) { setLoadError(String(error)); setLoading(false); }
+    });
     return () => {
       active = false;
     };
-  }, [db, id]);
+  }, [db, id, reload]);
 
   const effectiveAspectRatio = getChekiSpecAspectRatio(spec);
   const snapshot = JSON.stringify({
@@ -119,8 +133,9 @@ export default function EditChekiItemScreen() {
     notes,
     isFavorite,
     spec,
+    tagIds,
   });
-  const isDirty = !loading && initialSnapshotRef.current !== snapshot;
+  const isDirty = !loading && !loadError && initialSnapshotRef.current !== snapshot;
   const parsedUnitPrice = unitPrice.trim() === ''
     ? 0
     : /^\d+$/.test(unitPrice) ? Number(unitPrice) : null;
@@ -243,6 +258,7 @@ export default function EditChekiItemScreen() {
       const originalFront = item.images.find((image) => image.side === 'front')?.photo_uri ?? null;
       const originalBack = item.images.find((image) => image.side === 'back')?.photo_uri ?? null;
       await db.chekiRecords.updateItemWithImages(item.id, {
+        tagIds,
         unitPrice: parsedUnitPrice,
         spec,
         isFavorite,
@@ -264,7 +280,7 @@ export default function EditChekiItemScreen() {
     } finally {
       setSaving(false);
     }
-  }, [backUri, db, frontUri, isFavorite, item, notes, parsedUnitPrice, saving, spec, unitPriceValid]);
+  }, [backUri, db, frontUri, isFavorite, item, notes, parsedUnitPrice, saving, spec, tagIds, unitPriceValid]);
 
   const deleteItem = useCallback(() => {
     if (!item || saving) return;
@@ -301,6 +317,12 @@ export default function EditChekiItemScreen() {
       </SafeAreaView>
     );
   }
+
+  if (loadError) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.screen }}>
+    <ReadingContainer><Text selectable style={{ color: colors.danger }}>{loadError}</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity>
+    </ReadingContainer>
+  </View>;
 
   if (!item) {
     return (
@@ -420,6 +442,8 @@ export default function EditChekiItemScreen() {
           </View>
         </FormCard>
 
+        <FormSectionLabel label="标签" />
+        <FormCard><ChekiTagPicker tags={tags} selectedIds={tagIds} onChange={setTagIds} onCreated={(tag) => setTags((current) => [...current, tag])} disabled={saving} /></FormCard>
         <FormSectionLabel label="备注" />
         <FormCard>
           <TextInput

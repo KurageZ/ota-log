@@ -29,6 +29,7 @@
 - UI/UX 设计：[product/ui-ux.md](product/ui-ux.md)
 - 艺人页面：[product/artist-pages.md](product/artist-pages.md)
 - 艺人标签：[product/artist-collections.md](product/artist-collections.md)
+- 拍立得标签：[product/cheki-tags.md](product/cheki-tags.md)
 - 切册页面：[product/cheki-pages.md](product/cheki-pages.md)
 - 日历页面：[product/calendar.md](product/calendar.md)
 - 活动页面：[product/event-pages.md](product/event-pages.md)

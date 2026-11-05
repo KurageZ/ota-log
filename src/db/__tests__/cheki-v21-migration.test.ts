@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 
@@ -50,7 +50,7 @@ describe('Cheki v21 spec migration', () => {
 
     await runMigrations(createAsyncSQLiteAdapter(db));
 
-    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(db.prepare(`PRAGMA table_info('cheki_items')`).all().map((row) => (row as { name: string }).name))
       .toEqual(['id', 'record_id', 'sort_order', 'unit_price', 'spec', 'is_favorite', 'notes', 'created_at', 'updated_at']);
     expect(db.prepare(`SELECT unit_price, spec, is_favorite, notes FROM cheki_items WHERE id = 'item'`).get())

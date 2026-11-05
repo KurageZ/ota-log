@@ -1,3 +1,5 @@
+import { ChekiTagPicker } from './ChekiTagPicker';
+import type { ChekiTag } from '../repositories/ChekiTagRepository';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
@@ -13,12 +15,15 @@ import { useAppTheme } from '../theme/appTheme';
 
 export type { ChekiBatchPatch } from '../repositories/ChekiRecordRepository';
 
-export function ChekiBatchEditSheet({ count, selectedIds, records, artists, events, busy, error, onClose, onSave }: {
+export function ChekiBatchEditSheet({ count, selectedIds, records, artists, events, tags, itemTagIds, onTagCreated, busy, error, onClose, onSave }: {
   count: number;
   selectedIds: string[];
   records: ChekiRecordWithItems[];
   artists: Artist[];
   events: Event[];
+  tags: ChekiTag[];
+  itemTagIds: ReadonlyMap<string, string[]>;
+  onTagCreated: (tag: ChekiTag) => void;
   busy: boolean;
   error: string | null;
   onClose: () => void;
@@ -27,6 +32,7 @@ export function ChekiBatchEditSheet({ count, selectedIds, records, artists, even
   const { colors, isDark } = useAppTheme();
   const [patch, setPatch] = useState<ChekiBatchPatch>({});
   const [price, setPrice] = useState('');
+  const [creatingTag, setCreatingTag] = useState(false);
   const [artistSearch, setArtistSearch] = useState('');
   const [eventSearch, setEventSearch] = useState('');
   const [editingArtist, setEditingArtist] = useState(false);
@@ -35,7 +41,8 @@ export function ChekiBatchEditSheet({ count, selectedIds, records, artists, even
   const [date, setDate] = useState('');
   const dateValid = !editingDate || date === '' || isValidISODate(date);
   const splitCount = planChekiBatchRecordUpdates(records, selectedIds, patch.record).filter((entry) => entry.split).length;
-  const hasChanges = Object.keys(patch).some((key) => key !== 'record') || Object.keys(patch.record ?? {}).length > 0;
+  const hasChanges = Object.keys(patch).some((key) => key !== 'record' && key !== 'tags') || Boolean(patch.tags?.ids.length) || Object.keys(patch.record ?? {}).length > 0;
+  const removableIds = new Set(selectedIds.flatMap((id) => itemTagIds.get(id) ?? []));
   const save = () => {
     if (splitCount > 0) {
       Alert.alert('拆分记录并保存？', `本次修改将拆出 ${splitCount} 条新记录，未选中的拍立得（包括无图条目）保持不变。新记录继承原记录的批次备注。`, [
@@ -46,8 +53,8 @@ export function ChekiBatchEditSheet({ count, selectedIds, records, artists, even
   };
   const priceValid = patch.unitPrice === undefined || (/^\d+$/.test(price) && Number.isSafeInteger(Number(price)));
   return (
-    <BottomSheetDialog visible title={`修改 ${count} 张拍立得`} dismissible={!busy} onClose={onClose}
-      footer={<BottomSheetAction label="保存修改" loading={busy} disabled={!count || !hasChanges || !priceValid || !dateValid || (editingArtist && patch.record?.artist_id === undefined) || (editingEvent && patch.record?.event_id === undefined)} onPress={save} />}>
+    <BottomSheetDialog visible title={`修改 ${count} 张拍立得`} dismissible={!busy && !creatingTag} onClose={onClose}
+      footer={<BottomSheetAction label="保存修改" loading={busy} disabled={creatingTag || (patch.tags !== undefined && !patch.tags.ids.length) || !count || !hasChanges || !priceValid || !dateValid || (editingArtist && patch.record?.artist_id === undefined) || (editingEvent && patch.record?.event_id === undefined)} onPress={save} />}>
       <View style={{ gap: 16 }} pointerEvents={busy ? 'none' : 'auto'}>
         <Text style={{ color: colors.textSecondary }}>只修改指定字段，其余内容保持各自原值。修改艺人、活动或日期时，仅影响所选拍立得；部分选中的记录会拆分，不合并不同来源的记录。</Text>
         <View style={{ gap: 8 }}>
@@ -98,6 +105,20 @@ export function ChekiBatchEditSheet({ count, selectedIds, records, artists, even
           {!priceValid ? <Text style={{ color: colors.danger }}>请输入有效的非负整数单价。</Text> : null}
         </View>
         <View style={{ gap: 8 }}>
+          <Text style={{ color: colors.text }}>标签</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <FilterBatchChip label="不修改标签" selected={!patch.tags} disabled={busy || creatingTag}
+              onPress={() => setPatch(({ tags: previous, ...rest }) => rest)} />
+            {(['add', 'remove'] as const).map((action) => (
+              <FilterBatchChip key={action} label={action === 'add' ? '添加标签' : '移除标签'} selected={patch.tags?.action === action} disabled={busy || creatingTag}
+                onPress={() => setPatch((current) => ({ ...current, tags: { ids: (current.tags?.ids ?? []).filter((id) => action === 'add' || removableIds.has(id)), action } }))} />
+            ))}
+          </View>
+          {patch.tags ? <ChekiTagPicker key={patch.tags.action} tags={patch.tags.action === 'add' ? tags : tags.filter((tag) => removableIds.has(tag.id))} selectedIds={patch.tags.ids} disabled={busy} inputVariant="bottomSheet"
+            onCreatePendingChange={setCreatingTag} onCreated={patch.tags.action === 'add' ? onTagCreated : undefined}
+            onChange={(ids) => setPatch((current) => ({ ...current, tags: { ...current.tags!, ids } }))} /> : null}
+        </View>
+        <View style={{ gap: 8 }}>
           <Text style={{ color: colors.text }}>规格</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <FilterBatchChip disabled={busy} label="不修改" selected={patch.spec === undefined} onPress={() => setPatch(({ spec, ...rest }) => rest)} />
@@ -121,7 +142,7 @@ export function ChekiBatchEditSheet({ count, selectedIds, records, artists, even
           </> : null}
         </View>
         {error ? <Text accessibilityRole="alert" selectable style={{ color: colors.danger }}>{error}</Text> : null}
-        <BottomSheetAction label="取消" variant="secondary" disabled={busy} onPress={onClose} />
+        <BottomSheetAction label="取消" variant="secondary" disabled={busy || creatingTag} onPress={onClose} />
       </View>
     </BottomSheetDialog>
   );

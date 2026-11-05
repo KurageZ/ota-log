@@ -1,6 +1,6 @@
 import { findOrphanArtistIds } from '../maintenance';
 import Database from 'better-sqlite3';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 import { ArtistCollectionRepository } from '../../repositories/ArtistCollectionRepository';
 import { EventRepository } from '../../repositories/EventRepository';
@@ -34,7 +34,7 @@ describe('artist collections', () => {
     const before = raw.prepare('SELECT * FROM artists ORDER BY id').all();
     raw.exec('DROP TABLE artist_collection_artists; DROP TABLE artist_collections; PRAGMA user_version = 24;');
     await runMigrations(db);
-    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(await repo.list()).toEqual([]);
     expect(raw.prepare('SELECT * FROM artists ORDER BY id').all()).toEqual(before);
     expect(raw.prepare('SELECT * FROM artist_group_memberships').all()).toHaveLength(4);

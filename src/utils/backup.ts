@@ -13,7 +13,7 @@ import { generateId } from './uuid';
 import { normalizeArtistConfirmationMode } from './artistConfirmation';
 import { normalizeChekiSpec } from '../domain/chekiSpec';
 
-export const BACKUP_VERSION = 11;
+export const BACKUP_VERSION = 12;
 /** 备份格式自该版本起支持“艺人类型”（artists.artist_type、普通所属与正式团体履历）。 */
 const ARTIST_TYPE_SUPPORTED_BACKUP_VERSION = 9;
 const FULL_BACKUP_MANIFEST_FORMAT = 'ota-log-full-backup';
@@ -33,6 +33,8 @@ interface BackupData {
   artist_basic_affiliations: Row[];
   artist_group_memberships: Row[];
   artist_collections: Row[];
+  cheki_tags: Row[];
+  cheki_item_tags: Row[];
   artist_collection_artists: Row[];
   trips: Awaited<ReturnType<Repositories['trips']['findAll']>>;
   events: Row[];
@@ -85,6 +87,8 @@ interface ImportDataShape {
   artist_basic_affiliations?: Row[];
   artist_group_memberships?: Row[];
   artist_collections?: Row[];
+  cheki_tags?: Row[];
+  cheki_item_tags?: Row[];
   artist_collection_artists?: Row[];
   trips?: Row[];
   events?: Row[];
@@ -139,6 +143,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     basicAffiliations,
     groupMemberships,
     artistCollections,
+    chekiTags,
+    chekiItemTags,
     artistCollectionArtists,
     trips,
     events,
@@ -164,6 +170,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_basic_affiliations'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_group_memberships'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_collections'),
+    db.rawDb.getAllAsync<Row>('SELECT * FROM cheki_tags'),
+    db.rawDb.getAllAsync<Row>('SELECT * FROM cheki_item_tags'),
     db.rawDb.getAllAsync<Row>('SELECT * FROM artist_collection_artists'),
     db.trips.findAll(),
     db.rawDb.getAllAsync<Row>('SELECT * FROM events'),
@@ -192,6 +200,8 @@ export async function buildBackupData(db: Repositories): Promise<BackupData> {
     artist_basic_affiliations: basicAffiliations,
     artist_group_memberships: groupMemberships,
     artist_collections: artistCollections,
+    cheki_tags: chekiTags,
+    cheki_item_tags: chekiItemTags,
     artist_collection_artists: artistCollectionArtists,
     trips,
     events,
@@ -429,6 +439,8 @@ export function buildRestoredBackupData(
     artist_basic_affiliations: data.artist_basic_affiliations,
     artist_group_memberships: data.artist_group_memberships ?? [],
     artist_collections: data.artist_collections ?? [],
+    cheki_tags: data.cheki_tags ?? [],
+    cheki_item_tags: data.cheki_item_tags ?? [],
     artist_collection_artists: data.artist_collection_artists ?? [],
     trips: data.trips ?? [],
     events: data.events ?? [],
@@ -492,6 +504,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
     artist_basic_affiliations,
     artist_group_memberships = [],
     artist_collections = [],
+    cheki_tags = [],
+    cheki_item_tags = [],
     artist_collection_artists = [],
     trips = [],
     events = [],
@@ -564,6 +578,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
         DELETE FROM event_timetable_entries;
         DELETE FROM event_sessions;
         DELETE FROM event_artists;
+        DELETE FROM cheki_item_tags;
+        DELETE FROM cheki_tags;
         DELETE FROM artist_collection_artists;
         DELETE FROM artist_collections;
         DELETE FROM artist_group_memberships;
@@ -832,6 +848,13 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
         );
       }
 
+      for (const tag of cheki_tags) {
+        await db.rawDb.runAsync('INSERT INTO cheki_tags (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+          [tag.id, tag.name, tag.created_at, tag.updated_at]);
+      }
+      for (const entry of cheki_item_tags) {
+        await db.rawDb.runAsync('INSERT INTO cheki_item_tags (tag_id, item_id) VALUES (?, ?)', [entry.tag_id, entry.item_id]);
+      }
       const restoredGroups = cheki_widget_groups.length > 0
         ? cheki_widget_groups
         : Array.from({ length: 6 }, (_, index) => ({
@@ -1076,6 +1099,7 @@ export function normalizeImportPayload(parsed: unknown): VersionedImportPayload 
     case 9:
     case 10:
     case 11:
+    case 12:
       normalized = {
         version: candidate.version,
         data: candidate.data as ImportDataShape,

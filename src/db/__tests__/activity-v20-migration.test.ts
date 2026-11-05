@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 
@@ -25,7 +25,7 @@ describe('Activity v20 time semantics migration', () => {
 
     await runMigrations(createAsyncSQLiteAdapter(db));
 
-    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(db.prepare(`SELECT open_time, start_time FROM event_sessions
       WHERE id = 'legacy-session'`).get()).toEqual({
       open_time: '18:30',

@@ -330,6 +330,12 @@ export default function ProfileScreen() {
             onPress={() => router.push('/artists')}
           />
           <MenuItem
+            icon="tag"
+            label="拍立得标签"
+            tint={menuTints.cheki}
+            onPress={() => router.push('/cheki-tags')}
+          />
+          <MenuItem
             icon="dateItem"
             label="重要日期"
             badge={stats.dateItems}

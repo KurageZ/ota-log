@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 
@@ -26,7 +26,7 @@ describe('User config v19 migration', () => {
 
     await runMigrations(createAsyncSQLiteAdapter(db));
 
-    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(db.prepare(`SELECT name, avatar_uri, avatar_emoji, oshi_artist_id,
       artist_confirmation_mode, updated_at FROM user_config WHERE id = 'default'`).get())
       .toEqual({

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { SCHEMA_STATEMENTS } from '../schema';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 
 let mockUuidIndex = 0;
@@ -96,7 +96,7 @@ describe('v16 through v19 migration', () => {
     const db = createV16Database();
     await runMigrations(createAsyncSQLiteAdapter(db));
 
-    expect(db.pragma('user_version', { simple: true })).toBe(25);
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(db.prepare('SELECT quantity, date, created_at, updated_at FROM cheki_records').get())
       .toEqual({
         quantity: 5,

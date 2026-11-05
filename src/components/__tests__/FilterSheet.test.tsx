@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { ComponentType, ForwardedRef, ReactNode } from 'react';
-import { BackHandler, View } from 'react-native';
+import { BackHandler, View, TextInput, TouchableOpacity } from 'react-native';
 import type { Artist, Event } from '../../types/models';
 import { FilterSheet, type FilterSection } from '../FilterSheet';
 
@@ -148,6 +148,32 @@ describe('FilterSheet', () => {
     act(() => {
       renderer.unmount();
     });
+  });
+
+  test.each([false, true])('tag search uses separate selected rows and candidates (dark=%s)', (isDark) => {
+    const onValuesChange = jest.fn(), onReset = jest.fn();
+    act(() => { renderer = create(<FilterSheet visible isDark={isDark} onClose={() => {}} onReset={onReset} sections={[{
+      key: 'tags', title: '标签', multiple: true, value: null, values: ['birthday'],
+      onChange: () => {}, onValuesChange, searchPlaceholder: '搜索标签…',
+      options: [{ value: 'birthday', label: '生日衣装' }, { value: 'summer', label: '夏日' }, { value: 'winter', label: '冬日' }],
+    }]} />); });
+    act(() => renderer.root.findByType(TextInput).props.onChangeText('夏'));
+    const labels = () => renderer.root.findAllByType(TouchableOpacity).map((node) => node.props.accessibilityLabel);
+    expect(labels()).toContain('移除标签 生日衣装');
+    expect(labels()).toContain('选择标签 夏日');
+    expect(labels()).not.toContain('选择标签 冬日');
+    act(() => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '选择标签 夏日')!.props.onPress());
+    expect(onValuesChange).toHaveBeenLastCalledWith(['birthday', 'summer']);
+    expect(labels()).not.toContain('全部');
+    expect(labels()).not.toContain('选择标签 生日衣装');
+    act(() => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '移除标签 生日衣装')!.props.onPress());
+    expect(onValuesChange).toHaveBeenLastCalledWith([]);
+    act(() => renderer.root.findByType(TextInput).props.onChangeText('无匹配'));
+    expect(labels()).toContain('移除标签 生日衣装');
+    expect(labels()).not.toContain('选择标签 夏日');
+    act(() => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '重置筛选')!.props.onPress());
+    expect(renderer.root.findByType(TextInput).props.value).toBe('');
+    expect(onReset).toHaveBeenCalled();
   });
 
   test('does not dismiss on initial hidden render and presents when becoming visible', () => {

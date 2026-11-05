@@ -80,6 +80,7 @@ export type AppIconName =
   | 'statusPlanned'
   | 'statusWishlist'
   | 'swap'
+  | 'tag'
   | 'theme'
   | 'ticket'
   | 'time'
@@ -190,6 +191,7 @@ const ICONS: Record<AppIconName, IconDefinition> = {
   statusPlanned: { icon: 'calendar' },
   statusWishlist: { icon: 'star' },
   swap: { icon: 'arrow-left-right' },
+  tag: { icon: 'tag' },
   theme: { icon: 'palette' },
   ticket: { icon: 'ticket' },
   time: { icon: 'clock' },

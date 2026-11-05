@@ -1,3 +1,4 @@
+import { CHEKI_TAG_SCHEMA_STATEMENTS } from './chekiTagSchema';
 import { ARTIST_COLLECTION_SCHEMA_STATEMENTS } from './artistCollectionSchema';
 import { SQLiteDatabase } from 'expo-sqlite';
 import { SCHEMA_STATEMENTS } from './schema';
@@ -25,7 +26,7 @@ import {
 import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from './chekiWidgetGroupSchema';
 import { defaultChekiWidgetGroupName, type ChekiWidgetSlot } from '../types/chekiWidgetGroups';
 
-export const CURRENT_VERSION = 25;
+export const CURRENT_VERSION = 26;
 
 interface LegacyEventV17Row {
   id: string;
@@ -591,6 +592,11 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
     if (version < 25) {
       await db.withTransactionAsync(async () => {
         for (const statement of ARTIST_COLLECTION_SCHEMA_STATEMENTS) await db.runAsync(statement);
+      });
+    }
+    if (version < 26) {
+      await db.withTransactionAsync(async () => {
+        for (const statement of CHEKI_TAG_SCHEMA_STATEMENTS) await db.runAsync(statement);
       });
     }
     // Future versions: add more `if (version < N)` blocks here

@@ -3,6 +3,7 @@ import { BackHandler, TouchableOpacity } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ChekiIndexScreen from '../ChekiIndexScreen';
 import { BottomSheetDialog } from '../../components/BottomSheetDialog';
+import { ChekiBatchEditSheet } from '../../components/ChekiBatchEditSheet';
 import { MenuItem } from '../../components/SettingsMenu';
 
 const mockRecord = { id: 'record', artist_id: null, event_id: null, date: '2026-10-19', quantity: 2, notes: null, created_at: '2026-10-19', updated_at: '2026-10-19' };
@@ -12,6 +13,7 @@ const mockItems = ['one', 'two'].map((id, sort_order) => ({
   images: [{ id: `image-${id}`, item_id: id, side: 'front', photo_uri: `file:///${id}.jpg` }],
 }));
 const mockDb = {
+  chekiTags: { list: async () => [], entries: async () => [] },
   chekiRecords: { findBrowseItems: async () => mockItems, findRecords: async () => [{ ...mockRecord, items: mockItems }] },
   artists: { findAll: async () => [] }, events: { findAll: async () => [] },
   userConfig: { getConfig: async () => ({ oshi_artist_id: null }) },
@@ -101,4 +103,16 @@ test('Back closes the action sheet after select-all, retains selection, then exi
     if (tree) act(() => tree.unmount());
     subscription.mockRestore();
   }
+});
+
+test('tag entry points are removed and selection opens the shared batch editor', async () => {
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(<ChekiIndexScreen />); });
+  const menus = () => tree.root.findAllByType(MenuItem);
+  expect(menus().some((node) => ['拍立得标签', '批量标签'].includes(node.props.label))).toBe(false);
+  act(() => tree.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '拍立得图片')!.props.onLongPress());
+  act(() => menus().find((node) => node.props.label === '批量编辑')!.props.onPress());
+  expect(tree.root.findByType(ChekiBatchEditSheet).props.selectedIds).toEqual(['one']);
+  expect(tree.root.findByType(ChekiBatchEditSheet).props.tags).toEqual([]);
+  act(() => tree.unmount());
 });

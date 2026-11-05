@@ -1,3 +1,4 @@
+import { CHEKI_TAG_SCHEMA_STATEMENTS } from './chekiTagSchema';
 import { ARTIST_COLLECTION_SCHEMA_STATEMENTS } from './artistCollectionSchema';
 import { CHEKI_V2_SCHEMA_STATEMENTS } from './chekiV2Schema';
 import {
@@ -56,6 +57,7 @@ export const SCHEMA_STATEMENTS = [
   )`,
 
   ...CHEKI_V2_SCHEMA_STATEMENTS,
+  ...CHEKI_TAG_SCHEMA_STATEMENTS,
 
   ...CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS,
 

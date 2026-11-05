@@ -1,3 +1,4 @@
+import { ChekiItemTagLinks } from './ChekiItemTagLinks';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { formatDate } from '../utils/date';
@@ -73,7 +74,7 @@ function DetailBlock({
   );
 }
 
-function ChekiDetails({ item, showPrice }: { item: ChekiViewerItem; showPrice: boolean }) {
+function ChekiDetails({ item, showPrice, onNavigate }: { item: ChekiViewerItem; showPrice: boolean; onNavigate: () => void }) {
   const { colors } = useAppTheme();
   const detailBlockBackgroundColor = 'rgba(255,255,255,0.07)';
   const detailLabelColor = 'rgba(255,255,255,0.66)';
@@ -84,6 +85,7 @@ function ChekiDetails({ item, showPrice }: { item: ChekiViewerItem; showPrice: b
 
   return (
     <View style={{ gap: 12 }}>
+      <ChekiItemTagLinks itemId={item.itemId ?? item.id} onNavigate={onNavigate} />
       {item.side ? (
         <DetailBlock
           label="图片"
@@ -191,7 +193,7 @@ export function ChekiViewerModal({
       }}
       getAlternateActionLabel={(item) => item.side === 'back' ? '查看正面' : '查看背面'}
       getDetailSummary={(item) => item.date ? formatDate(item.date) : '日期未填写'}
-      renderDetails={(item) => <ChekiDetails item={item} showPrice={showPrice} />}
+      renderDetails={(item) => <ChekiDetails item={item} showPrice={showPrice} onNavigate={onClose} />}
       initialTransitionOrigin={initialTransitionOrigin}
     />
   );

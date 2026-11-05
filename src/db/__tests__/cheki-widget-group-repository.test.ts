@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { createEmptyChekiWidgetFilterRules } from '../../utils/chekiWidgetGroupPresentation';
-import { runMigrations } from '../migrations';
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 import { ChekiWidgetGroupRepository } from '../../repositories/ChekiWidgetGroupRepository';
 
@@ -22,7 +22,7 @@ describe('ChekiWidgetGroupRepository', () => {
   test('fresh migration creates six unconfigured slots', async () => {
     const { db } = await setup();
     expect(await db.getAllAsync('SELECT slot FROM cheki_widget_groups ORDER BY slot')).toHaveLength(6);
-    expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(25);
+    expect((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(CURRENT_VERSION);
   });
 
   test('upgrades a representative v22 database and preserves existing cheki data', async () => {
@@ -38,7 +38,7 @@ describe('ChekiWidgetGroupRepository', () => {
 
     await runMigrations(db);
 
-    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(raw.prepare('SELECT slot, name, source_type FROM cheki_widget_groups ORDER BY slot').all())
       .toEqual(Array.from({ length: 6 }, (_, index) => ({
         slot: index + 1,
@@ -61,7 +61,7 @@ describe('ChekiWidgetGroupRepository', () => {
     raw.pragma('user_version = 23');
     const before = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all();
     await runMigrations(db);
-    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     const after = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all() as Record<string, unknown>[];
     expect(after.map(({ recent_days, recent_count, ...row }) => {
       expect(recent_days).toBeNull(); expect(recent_count).toBeNull(); return row;
@@ -83,7 +83,7 @@ describe('ChekiWidgetGroupRepository', () => {
     await runMigrations(db);
     await runMigrations(db);
 
-    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all()).toEqual(before);
     expect((await repository.getEditorState(1)).resolvedItems.map((item) => item.id)).toEqual(['item-2', 'item-1']);
   });
@@ -96,7 +96,7 @@ describe('ChekiWidgetGroupRepository', () => {
 
     await runMigrations(db);
 
-    expect(raw.pragma('user_version', { simple: true })).toBe(25);
+    expect(raw.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
     expect(await db.getFirstAsync('SELECT recent_days, recent_count FROM cheki_widget_groups WHERE slot = 1'))
       .toEqual({ recent_days: 30, recent_count: null });
     expect(() => raw.exec('UPDATE cheki_widget_groups SET recent_count = 49 WHERE slot = 1')).toThrow();

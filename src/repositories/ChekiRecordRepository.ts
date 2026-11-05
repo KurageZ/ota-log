@@ -57,6 +57,7 @@ export type ChekiBatchRecordPatch = Pick<UpdateChekiRecordInput, 'artist_id' | '
 export type ChekiBatchPatch = UpdateChekiItemInput & {
   isFavorite?: boolean;
   record?: ChekiBatchRecordPatch;
+  tags?: { ids: string[]; action: 'add' | 'remove' };
 };
 
 /** Shared by the save preview and transaction; include imageless items in records. */
@@ -75,6 +76,7 @@ export function planChekiBatchRecordUpdates(
 }
 
 export interface UpdateChekiItemWithImagesInput extends UpdateChekiItemInput {
+  tagIds?: string[];
   isFavorite?: boolean;
   images?: Partial<Record<ChekiImageSide, string | null>>;
 }
@@ -88,6 +90,7 @@ export interface ChekiRecordWithItems extends ChekiRecord {
 }
 
 export interface ChekiRecordFilter {
+  tagIds?: string[];
   artistId?: string;
   artistIds?: string[];
   eventId?: string;
@@ -103,6 +106,7 @@ export interface ChekiRecordFilter {
 }
 
 export interface ChekiItemFilter {
+  tagIds?: string[];
   artistIds?: string[];
   eventId?: string;
   date?: string;
@@ -501,6 +505,15 @@ export class ChekiRecordRepository {
       }
       for (const id of new Set(ids)) {
         await this.updateItemFields(id, input);
+        if (input.tags) {
+          for (const tagId of new Set(input.tags.ids)) {
+            if (input.tags.action === 'add') {
+              await this.db.runAsync('INSERT OR IGNORE INTO cheki_item_tags (tag_id, item_id) VALUES (?, ?)', [tagId, id]);
+            } else {
+              await this.db.runAsync('DELETE FROM cheki_item_tags WHERE tag_id = ? AND item_id = ?', [tagId, id]);
+            }
+          }
+        }
         if (input.isFavorite !== undefined) {
           await this.db.runAsync('UPDATE cheki_items SET is_favorite = ?, updated_at = ? WHERE id = ?',
             [input.isFavorite ? 1 : 0, toISODateTime(), id]);
@@ -559,6 +572,12 @@ export class ChekiRecordRepository {
         throw new Error('A cheki front image cannot be removed');
       }
       await this.updateItem(id, input);
+      if (input.tagIds !== undefined) {
+        await this.db.runAsync('DELETE FROM cheki_item_tags WHERE item_id = ?', [id]);
+        for (const tagId of new Set(input.tagIds)) {
+          await this.db.runAsync('INSERT INTO cheki_item_tags (tag_id, item_id) VALUES (?, ?)', [tagId, id]);
+        }
+      }
       if ('isFavorite' in input) {
         await this.setItemFavorite(id, input.isFavorite === true);
       }
@@ -673,6 +692,11 @@ export class ChekiRecordRepository {
   async findRecords(filter: ChekiRecordFilter = {}): Promise<ChekiRecordWithItems[]> {
     const clauses: string[] = [];
     const params: Array<string | number> = [];
+    if (filter.tagIds?.length) {
+      clauses.push(`EXISTS (SELECT 1 FROM cheki_items ti JOIN cheki_item_tags tt ON tt.item_id = ti.id
+        WHERE ti.record_id = cheki_records.id AND tt.tag_id IN (${filter.tagIds.map(() => '?').join(',')}))`);
+      params.push(...filter.tagIds);
+    }
     if (filter.artistId) {
       clauses.push('artist_id = ?');
       params.push(filter.artistId);
@@ -778,6 +802,11 @@ export class ChekiRecordRepository {
     if (filter.dateTo) {
       clauses.push("strftime('%Y-%m-%d', COALESCE(r.date, r.created_at)) <= ?");
       params.push(filter.dateTo);
+    }
+    if (filter.tagIds?.length) {
+      clauses.push(`EXISTS (SELECT 1 FROM cheki_item_tags tt WHERE tt.item_id = i.id
+        AND tt.tag_id IN (${filter.tagIds.map(() => '?').join(',')}))`);
+      params.push(...filter.tagIds);
     }
     if (filter.specs && filter.specs.length > 0) {
       filter.specs.forEach(assertSpec);

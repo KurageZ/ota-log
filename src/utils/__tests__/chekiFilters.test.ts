@@ -96,3 +96,18 @@ describe('chekiFilters', () => {
     })).toBe(false);
   });
 });
+
+
+test('tag drafts are independent, tags use OR and combine with other item predicates', () => {
+  const applied = { ...EMPTY_CHEKI_ITEM_FILTERS, tagIds: ['a'] };
+  const draft = cloneChekiItemFilters(applied); draft.tagIds!.push('b');
+  expect(applied.tagIds).toEqual(['a']);
+  expect(countChekiItemFilterCategories(draft)).toBe(1);
+  expect(countChekiRecordFilterCategories({ ...EMPTY_CHEKI_RECORD_FILTERS, tagIds: ['a', 'b'] })).toBe(1);
+  expect(matchesChekiItemFilters(browseItem, draft, ['b'])).toBe(true);
+  expect(matchesChekiItemFilters(browseItem, draft, ['c'])).toBe(false);
+  expect(matchesChekiItemFilters({ ...browseItem, is_favorite: 0 }, { ...draft, isFavorite: true }, ['a'])).toBe(false);
+  const recordApplied = { ...EMPTY_CHEKI_RECORD_FILTERS, tagIds: ['a'] };
+  cloneChekiRecordFilters(recordApplied).tagIds!.push('b');
+  expect(recordApplied.tagIds).toEqual(['a']);
+});

@@ -9,6 +9,7 @@ export type ChekiRecordImageStatus = 'none' | 'partial' | 'complete' | null;
 export interface ChekiRecordFilters {
   date: ChekiDateFilter;
   artistIds: string[];
+  tagIds?: string[];
   eventId: string | null;
   imageStatus: ChekiRecordImageStatus;
   hasLinkedEvent: boolean;
@@ -19,6 +20,7 @@ export interface ChekiRecordFilters {
 export interface ChekiItemFilters {
   date: ChekiDateFilter;
   artistIds: string[];
+  tagIds?: string[];
   specs: ChekiSpec[];
   hasLinkedEvent: boolean;
   hasNotes: boolean;
@@ -29,6 +31,7 @@ export interface ChekiItemFilters {
 export const EMPTY_CHEKI_RECORD_FILTERS: ChekiRecordFilters = {
   date: null,
   artistIds: [],
+  tagIds: [],
   eventId: null,
   imageStatus: null,
   hasLinkedEvent: false,
@@ -39,6 +42,7 @@ export const EMPTY_CHEKI_RECORD_FILTERS: ChekiRecordFilters = {
 export const EMPTY_CHEKI_ITEM_FILTERS: ChekiItemFilters = {
   date: null,
   artistIds: [],
+  tagIds: [],
   specs: [],
   hasLinkedEvent: false,
   hasNotes: false,
@@ -47,7 +51,7 @@ export const EMPTY_CHEKI_ITEM_FILTERS: ChekiItemFilters = {
 };
 
 export function cloneChekiRecordFilters(filters: ChekiRecordFilters): ChekiRecordFilters {
-  return { ...filters, date: filters.date ? { ...filters.date } : null, artistIds: [...filters.artistIds] };
+  return { ...filters, date: filters.date ? { ...filters.date } : null, artistIds: [...filters.artistIds], tagIds: [...(filters.tagIds ?? [])] };
 }
 
 export function cloneChekiItemFilters(filters: ChekiItemFilters): ChekiItemFilters {
@@ -55,6 +59,7 @@ export function cloneChekiItemFilters(filters: ChekiItemFilters): ChekiItemFilte
     ...filters,
     date: filters.date ? { ...filters.date } : null,
     artistIds: [...filters.artistIds],
+    tagIds: [...(filters.tagIds ?? [])],
     specs: [...filters.specs],
   };
 }
@@ -62,6 +67,7 @@ export function cloneChekiItemFilters(filters: ChekiItemFilters): ChekiItemFilte
 export function countChekiRecordFilterCategories(filters: ChekiRecordFilters): number {
   return Number(filters.date != null)
     + Number(filters.artistIds.length > 0)
+    + Number((filters.tagIds?.length ?? 0) > 0)
     + Number(filters.eventId != null)
     + Number(filters.imageStatus != null)
     + Number(filters.hasLinkedEvent && filters.eventId == null)
@@ -72,6 +78,7 @@ export function countChekiRecordFilterCategories(filters: ChekiRecordFilters): n
 export function countChekiItemFilterCategories(filters: ChekiItemFilters): number {
   return Number(filters.date != null)
     + Number(filters.artistIds.length > 0)
+    + Number((filters.tagIds?.length ?? 0) > 0)
     + Number(filters.specs.length > 0)
     + Number(filters.hasLinkedEvent)
     + Number(filters.hasNotes)
@@ -82,7 +89,9 @@ export function countChekiItemFilterCategories(filters: ChekiItemFilters): numbe
 export function matchesChekiItemFilters(
   item: ChekiBrowseItem,
   filters: ChekiItemFilters,
+  itemTagIds: string[] = [],
 ): boolean {
+  if (filters.tagIds?.length && !filters.tagIds.some((id) => itemTagIds.includes(id))) return false;
   const { record } = item;
   const effectiveDate = (record.date ?? record.created_at).slice(0, 10);
 

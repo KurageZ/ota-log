@@ -1,3 +1,4 @@
+import type { ChekiTag, ChekiTagEntry } from '../repositories/ChekiTagRepository';
 import { useContentWidth } from '../utils/contentWidth';
 import type { ViewInstance, ImageInstance } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -441,6 +442,9 @@ export default function ChekiLibraryScreen() {
   const [batchEdit, setBatchEdit] = useState(false);
   const [batchDelete, setBatchDelete] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tags, setTags] = useState<ChekiTag[]>([]);
+  const [tagEntries, setTagEntries] = useState<ChekiTagEntry[]>([]);
   const [browseItems, setBrowseItems] = useState<ChekiBrowseItem[]>([]);
   const [recordList, setRecordList] = useState<ChekiRecordWithItems[]>([]);
   const [artistMap, setArtistMap] = useState<Map<string, Artist>>(new Map());
@@ -509,21 +513,35 @@ export default function ChekiLibraryScreen() {
   }, [deepLinkSignature, params, viewPreferences.browseMode, viewPreferencesLoaded]);
 
   const load = useCallback(async () => {
-    const [items, records, artists, events, config] = await Promise.all([
-      db.chekiRecords.findBrowseItems(),
-      db.chekiRecords.findRecords(),
-      db.artists.findAll(),
-      db.events.findAll(),
-      db.userConfig.getConfig(),
-    ]);
-    setBrowseItems(items);
-    setRecordList(records);
-    setArtistMap(new Map(artists.map((artist) => [artist.id, artist])));
-    setEventMap(new Map(events.map((event) => [event.id, event])));
-    setOshiArtistId(config.oshi_artist_id);
+    setLoadError(null);
+    try {
+      const [items, records, artists, events, config, nextTags, nextEntries] = await Promise.all([
+        db.chekiRecords.findBrowseItems(),
+        db.chekiRecords.findRecords(),
+        db.artists.findAll(),
+        db.events.findAll(),
+        db.userConfig.getConfig(),
+        db.chekiTags.list(), db.chekiTags.entries(),
+      ]);
+      setTags(nextTags); setTagEntries(nextEntries);
+      setBrowseItems(items);
+      setRecordList(records);
+      setArtistMap(new Map(artists.map((artist) => [artist.id, artist])));
+      setEventMap(new Map(events.map((event) => [event.id, event])));
+      setOshiArtistId(config.oshi_artist_id);
+    } catch (error) { setLoadError(String(error)); }
   }, [db]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const itemTagIds = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const entry of tagEntries) {
+      const ids = map.get(entry.item_id) ?? [];
+      ids.push(entry.tag_id); map.set(entry.item_id, ids);
+    }
+    return map;
+  }, [tagEntries]);
 
   // 拍立得只按 Record 直接关联的艺人筛选，不沿任何所属关系归因。
   const filterArtistIds = useMemo<Set<string> | null>(() => {
@@ -571,12 +589,13 @@ export default function ChekiLibraryScreen() {
     () => {
       if (isRecordMode) return [];
       return indexedBrowseItems.filter(({ item, searchIndex }) => {
-        if (!matchesChekiItemFilters(item, itemFilters)) return false;
+        if (!matchesChekiItemFilters(item, itemFilters, itemTagIds.get(item.id))) return false;
         return matchesChekiSearchIndex(searchIndex, searchTokens);
       }).map(({ item }) => browseItemToCheki(item));
     },
     [
       indexedBrowseItems,
+      itemTagIds,
       isRecordMode,
       itemFilters,
       searchTokens,
@@ -647,6 +666,7 @@ export default function ChekiLibraryScreen() {
         if (recordFilters.eventId && record.event_id !== recordFilters.eventId) return false;
         if (recordFilters.date && !matchesDateRange(record, recordFilters.date.startDate, recordFilters.date.endDate)) return false;
         if (recordFilters.hasLinkedEvent && !record.event_id) return false;
+        if (recordFilters.tagIds?.length && !record.items.some((item) => itemTagIds.get(item.id)?.some((tagId) => recordFilters.tagIds!.includes(tagId)))) return false;
         if (recordFilters.hasNotes && !hasNotes) return false;
         if (recordFilters.hasBackImage && !hasBackImage) return false;
         if (recordFilters.imageStatus === 'none' && imageItemCount !== 0) return false;
@@ -659,6 +679,7 @@ export default function ChekiLibraryScreen() {
     [
       isRecordMode,
       indexedRecordList,
+      itemTagIds,
       matchesArtist,
       recordFilters,
       searchTokens,
@@ -747,7 +768,17 @@ export default function ChekiLibraryScreen() {
   );
 
   const filterSections = useMemo<FilterSection[]>(() => {
-    const result: FilterSection[] = [];
+    const result: FilterSection[] = [{
+      key: 'tags', title: '标签', multiple: true, value: null,
+        searchPlaceholder: '搜索标签…',
+      values: (isRecordMode ? recordFilterDraft : itemFilterDraft).tagIds ?? [],
+      options: tags.map((tag) => ({ value: tag.id, label: tag.name })),
+      onChange: () => {},
+      onValuesChange: (tagIds) => {
+        if (isRecordMode) setRecordFilterDraft((current) => ({ ...current, tagIds }));
+        else setItemFilterDraft((current) => ({ ...current, tagIds }));
+      },
+    }];
     // 日期之下为「图片状态」与「其他条件」：图片状态单独成节，其他条件保留正向开关 chips 与规格
     const otherGroups: FilterChipGroup[] = [];
     if (isRecordMode) {
@@ -896,6 +927,7 @@ export default function ChekiLibraryScreen() {
     return result;
   }, [
     draftArtistIds,
+    tags,
     isRecordMode,
     recordFilterDraft,
     itemFilterDraft,
@@ -1277,6 +1309,7 @@ export default function ChekiLibraryScreen() {
             <Text style={{ color: colors.text, fontSize: 16 }}>已选择 {selectionIds.length} 张</Text>
 
           </View> : null}
+          {loadError ? <View style={{ gap: 8 }}><Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{loadError}</Text><FilterBatchChip label="重新加载" selected={false} disabled={false} onPress={() => void load()} /></View> : null}
           <View onLayout={handleGalleryHeaderLayout} style={{ marginBottom: 8 }}>
             <SearchFilterBar
               keyword={keyword}
@@ -1330,12 +1363,12 @@ export default function ChekiLibraryScreen() {
       <BottomSheetDialog visible={batchActionsVisible && selectedIds !== null && !isRecordMode} title={`已选择 ${selectionIds.length} 张`} onClose={() => setBatchActionsVisible(false)}>
             <MenuCard>
               <MenuItem icon="checkbox" label={selectionIds.length === visibleIds.size && visibleIds.size > 0 ? '取消全选' : '全选当前结果'} disabled={batchBusy || !visibleIds.size} onPress={() => toggleSelection([...visibleIds])} />
-              <MenuItem icon="edit" label="批量修改元数据" disabled={batchBusy || !selectionIds.length} onPress={() => { setBatchActionsVisible(false); setBatchError(null); setBatchEdit(true); }} />
+              <MenuItem icon="edit" label="批量编辑" disabled={batchBusy || !selectionIds.length} onPress={() => { setBatchActionsVisible(false); setBatchError(null); setBatchEdit(true); }} />
               <MenuItem icon="trash" label="删除所选拍立得" tint={colors.danger} disabled={batchBusy || !selectionIds.length} onPress={() => { setBatchActionsVisible(false); setBatchError(null); setBatchDelete(true); }} />
               <MenuItem icon="close" label="取消多选" isLast disabled={batchBusy} onPress={() => { setBatchActionsVisible(false); setSelectedIds(null); }} />
             </MenuCard>
       </BottomSheetDialog>
-      {batchEdit ? <ChekiBatchEditSheet count={selectionIds.length} selectedIds={selectionIds} records={recordList} artists={[...artistMap.values()]} events={[...eventMap.values()]} busy={batchBusy} error={batchError} onClose={() => setBatchEdit(false)} onSave={(patch) => void applyBatch(patch)} /> : null}
+      {batchEdit ? <ChekiBatchEditSheet tags={tags} itemTagIds={itemTagIds} onTagCreated={(tag) => setTags((current) => [...current, tag])} count={selectionIds.length} selectedIds={selectionIds} records={recordList} artists={[...artistMap.values()]} events={[...eventMap.values()]} busy={batchBusy} error={batchError} onClose={() => setBatchEdit(false)} onSave={(patch) => void applyBatch(patch)} /> : null}
       <BottomSheetDialog visible={batchDelete} title="删除所选拍立得" dismissible={!batchBusy} onClose={() => setBatchDelete(false)}>
         <View style={{ gap: 16 }}>
           <Text style={{ color: colors.text }}>确定删除所选的 {selectionIds.length} 张拍立得？记录数量会相应减少，此操作不可撤销。</Text>
