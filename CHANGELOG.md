@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [Unreleased]
+
+### Changed
+- 对齐 SDK 58 官方兼容依赖（Expo 58.0.23、React Native 0.88.1），补充 expo-asset 配置插件
+
 ## [2.2.0] - 2026-10-25
 
 ### Added
@@ -10,6 +15,7 @@ All notable changes to this project will be documented in this file. See [standa
 - 新增本地拍立得姿势功能，支持保存和随机抽选姿势参考图
 
 ### Changed
+- 升级至 Expo SDK 58（Expo 58.0.17、React Native 0.88、React 19.3），完成导航、文件读取、组件类型及小组件接口迁移
 - 优化 iOS 拍立得小组件的使用体验
 - 优化折叠与窗口尺寸变化时的内容布局，适配 iPhone duo
 - 调整实时活动横幅以适配 Apple Watch
