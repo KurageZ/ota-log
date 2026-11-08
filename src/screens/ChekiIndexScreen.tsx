@@ -1,3 +1,4 @@
+import type { SearchBarCommands } from 'react-native-screens';
 import type { ChekiTag, ChekiTagEntry } from '../repositories/ChekiTagRepository';
 import { useContentWidth } from '../utils/contentWidth';
 import type { ViewInstance, ImageInstance } from 'react-native';
@@ -400,6 +401,7 @@ export default function ChekiLibraryScreen() {
   const { colors, isDark, chekiDisplayMode, chekiTidyMode: defaultTidyMode, chekiFillGaps: defaultFillGaps } = useAppTheme();
   const { contentBottomPadding } = useFloatingTabBarSpacing();
   const isAndroid = Platform.OS === 'android';
+  const searchBarRef = useRef<SearchBarCommands | null>(null);
   const androidHeader = useAndroidCollapsibleTabHeader();
   const iosTabBarScroll = useFloatingTabBarScroll();
   const tabBarScroll = isAndroid ? androidHeader.scrollProps : iosTabBarScroll;
@@ -451,6 +453,9 @@ export default function ChekiLibraryScreen() {
   const [eventMap, setEventMap] = useState<Map<string, Event>>(new Map());
   const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
+  useEffect(() => {
+    if (Platform.OS === 'ios') searchBarRef.current?.setText(keyword);
+  }, [keyword]);
   const debouncedKeyword = useDebouncedValue(keyword, 180);
   const searchTokens = useMemo(() => tokenizeChekiSearchQuery(debouncedKeyword), [debouncedKeyword]);
   const [filterVisible, setFilterVisible] = useState(false);
@@ -1082,6 +1087,15 @@ export default function ChekiLibraryScreen() {
     }
   }, [db]);
 
+  const openFilter = () => {
+    if (isRecordMode) {
+      setRecordFilterDraft(cloneChekiRecordFilters(recordFilters));
+    } else {
+      setItemFilterDraft(cloneChekiItemFilters(itemFilters));
+    }
+    setFilterVisible(true);
+  };
+
   const renderHeaderActions = useCallback(() => selectedIds !== null && !isRecordMode ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="多选操作" disabled={batchBusy} onPress={() => setBatchActionsVisible(true)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -1283,7 +1297,7 @@ export default function ChekiLibraryScreen() {
       renderItem={renderGalleryItem}
       contentContainerStyle={{
         paddingHorizontal: 16,
-        paddingTop: isAndroid ? androidHeader.contentTopPadding : 12,
+        paddingTop: isAndroid ? androidHeader.contentTopPadding : 0,
         paddingBottom: contentBottomPadding,
       }}
       contentInsetAdjustmentBehavior="automatic"
@@ -1310,25 +1324,18 @@ export default function ChekiLibraryScreen() {
 
           </View> : null}
           {loadError ? <View style={{ gap: 8 }}><Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{loadError}</Text><FilterBatchChip label="重新加载" selected={false} disabled={false} onPress={() => void load()} /></View> : null}
-          <View onLayout={handleGalleryHeaderLayout} style={{ marginBottom: 8 }}>
-            <SearchFilterBar
+          <View onLayout={handleGalleryHeaderLayout} style={{ marginBottom: isAndroid || (hasAnyFilter && resultCount > 0) ? 8 : 0 }}>
+            {isAndroid ? <SearchFilterBar
               keyword={keyword}
               onKeywordChange={setKeyword}
               placeholder="搜索艺人、活动或备注等关键词"
-              onOpenFilter={() => {
-                if (isRecordMode) {
-                  setRecordFilterDraft(cloneChekiRecordFilters(recordFilters));
-                } else {
-                  setItemFilterDraft(cloneChekiItemFilters(itemFilters));
-                }
-                setFilterVisible(true);
-              }}
+              onOpenFilter={openFilter}
               activeCount={activeFilterCount}
               showActiveFilters={false}
               clearButtonBehavior="custom"
               filterExpanded={filterVisible}
               isDark={isDark}
-            />
+            /> : null}
             {hasAnyFilter && resultCount > 0 ? (
               <Text
                 accessibilityRole="text"
@@ -1617,15 +1624,48 @@ export default function ChekiLibraryScreen() {
 
   return (
     <>
+      <Stack.SearchBar
+        ref={searchBarRef}
+        placement="stacked"
+        allowToolbarIntegration={false}
+        placeholder="搜索艺人、活动或备注等关键词"
+        cancelButtonText="取消"
+        autoCapitalize="none"
+        hideWhenScrolling={false}
+        hideNavigationBar={false}
+        obscureBackground={false}
+        onFocus={() => searchBarRef.current?.setText(keyword)}
+        onChangeText={(event) => setKeyword(event.nativeEvent.text)}
+        onCancelButtonPress={() => setKeyword('')}
+        tintColor={colors.accent}
+        textColor={colors.text}
+      />
       {galleryList}
       {selectedIds !== null && !isRecordMode ? (
         <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            accessibilityLabel={activeFilterCount ? `筛选，已启用 ${activeFilterCount} 项条件` : '筛选'}
+            icon={getAppIconSFSymbol('filter')}
+            tintColor={activeFilterCount ? colors.accent : colors.textSecondary}
+            onPress={openFilter}
+          >
+            {activeFilterCount > 0 ? <Stack.Toolbar.Badge>{String(activeFilterCount)}</Stack.Toolbar.Badge> : null}
+          </Stack.Toolbar.Button>
+
           <Stack.Toolbar.Button accessibilityLabel="多选操作" icon={getAppIconSFSymbol('more')} disabled={batchBusy} onPress={() => setBatchActionsVisible(true)} />
           <Stack.Toolbar.Spacer width={8} />
           <Stack.Toolbar.Button accessibilityLabel="取消多选" disabled={batchBusy} onPress={() => setSelectedIds(null)} separateBackground>取消</Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : (
       <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            accessibilityLabel={activeFilterCount ? `筛选，已启用 ${activeFilterCount} 项条件` : '筛选'}
+            icon={getAppIconSFSymbol('filter')}
+            tintColor={activeFilterCount ? colors.accent : colors.textSecondary}
+            onPress={openFilter}
+          >
+            {activeFilterCount > 0 ? <Stack.Toolbar.Badge>{String(activeFilterCount)}</Stack.Toolbar.Badge> : null}
+          </Stack.Toolbar.Button>
         <Stack.Toolbar.Button
           accessibilityLabel="电子切册显示选项"
           icon={getAppIconSFSymbol('viewSettings')}

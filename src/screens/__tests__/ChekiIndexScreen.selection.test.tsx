@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import ChekiIndexScreen from '../ChekiIndexScreen';
 import { BottomSheetDialog } from '../../components/BottomSheetDialog';
 import { ChekiBatchEditSheet } from '../../components/ChekiBatchEditSheet';
+import { Stack } from 'expo-router';
 import { MenuItem } from '../../components/SettingsMenu';
 
 const mockRecord = { id: 'record', artist_id: null, event_id: null, date: '2026-10-19', quantity: 2, notes: null, created_at: '2026-10-19', updated_at: '2026-10-19' };
@@ -22,8 +23,8 @@ jest.mock('@react-native-async-storage/async-storage', () => require('@react-nat
 jest.mock('../../context/DBContext', () => ({ useDB: () => mockDb }));
 jest.mock('expo-router', () => {
   const React = require('react');
-  const Toolbar = Object.assign(({ children }: any) => <>{children}</>, { Button: 'ToolbarButton', Spacer: () => null });
-  return { Stack: { Screen: () => null, Toolbar }, router: { setParams: jest.fn() },
+  const Toolbar = Object.assign(({ children }: any) => <>{children}</>, { Button: 'ToolbarButton', Spacer: () => null, Badge: 'ToolbarBadge' });
+  return { Stack: { Screen: () => null, SearchBar: 'NativeSearchBar', Toolbar }, router: { setParams: jest.fn() },
     useLocalSearchParams: () => ({}), useFocusEffect: (callback: () => void) => React.useEffect(callback, [callback]) };
 });
 jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: require('react-native').View }, cubicBezier: () => 'ease-out' }));
@@ -115,4 +116,25 @@ test('tag entry points are removed and selection opens the shared batch editor',
   expect(tree.root.findByType(ChekiBatchEditSheet).props.selectedIds).toEqual(['one']);
   expect(tree.root.findByType(ChekiBatchEditSheet).props.tags).toEqual([]);
   act(() => tree.unmount());
+});
+
+
+test('native search filters photos and cancel clears the keyword', async () => {
+  jest.useFakeTimers();
+  let tree!: ReactTestRenderer;
+  try {
+    await act(async () => { tree = create(<ChekiIndexScreen />); });
+    const photos = () => tree.root.findAllByType(TouchableOpacity).filter((node) => node.props.accessibilityLabel === '拍立得图片');
+    expect(photos()).toHaveLength(2);
+    act(() => tree.root.findByType(Stack.SearchBar).props.onChangeText({ nativeEvent: { text: 'no-match-keyword' } }));
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(photos()).toHaveLength(0);
+    act(() => tree.root.findByType(Stack.SearchBar).props.onCancelButtonPress());
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(photos()).toHaveLength(2);
+    act(() => tree.root.findAll((node) => node.props.accessibilityLabel === '筛选' && typeof node.props.onPress === 'function')[0].props.onPress());
+  } finally {
+    if (tree) act(() => tree.unmount());
+    jest.useRealTimers();
+  }
 });
