@@ -29,6 +29,8 @@ interface BottomSheetDialogProps {
   onClose: () => void;
   children: ReactNode;
   headerAccessory?: ReactNode;
+  headerLeading?: ReactNode;
+  onBack?: () => void;
   scrollable?: boolean;
   snapPoints?: Array<number | string>;
   maxDynamicContentSize?: number;
@@ -116,6 +118,8 @@ export function BottomSheetDialog({
   onClose,
   children,
   headerAccessory,
+  headerLeading,
+  onBack,
   scrollable = true,
   snapPoints,
   maxDynamicContentSize,
@@ -153,11 +157,12 @@ export function BottomSheetDialog({
   useEffect(() => {
     if (!visible) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (onBack) { onBack(); return true; }
       if (dismissible) sheetModalRef.current?.dismiss();
       return true;
     });
     return () => subscription.remove();
-  }, [dismissible, visible]);
+  }, [dismissible, visible, onBack]);
 
   const handleDismiss = () => {
     const shouldNotifyClose = !hiddenByParentRef.current;
@@ -184,6 +189,7 @@ export function BottomSheetDialog({
 
   const header = (
     <View style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+      {headerLeading}
       <Text style={{ flex: 1, fontSize: 18, lineHeight: 23, fontWeight: '800', color: colors.heading }}>
         {title}
       </Text>

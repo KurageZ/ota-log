@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, Keyboard } from 'react-native';
 import { useAppTheme } from '../theme/appTheme';
 import { Artist, Event } from '../types/models';
 import { ChekiTagOptionList } from './ChekiTagOptionList';
 import { SearchCreateField } from './SearchCreateField';
 import { EventSearchPicker } from './EventSearchPicker';
 import { ArtistSearchPicker } from './ArtistSearchPicker';
+import { AppIcon } from './AppIcon';
 import { BottomSheetDialog, BottomSheetAction } from './BottomSheetDialog';
 
 export interface FilterOption {
@@ -47,6 +48,8 @@ export interface FilterSection {
   artistSearch?: ArtistSearchSectionConfig;
   eventSearch?: { events: Event[] };
   searchPlaceholder?: string;
+  /** 按需展开的分区，收起时展示当前条件摘要。 */
+  collapsedSummary?: string;
   /** 标题下方、选择器/已选中区域上方的附加内容（例如批量快捷 chip） */
   beforeContent?: ReactNode;
   /** 设置后，该分区改为渲染多组独立 chip 行，不再渲染 options 的默认 chips */
@@ -68,6 +71,8 @@ export interface ArtistSearchSectionConfig {
 }
 
 interface FilterSheetProps {
+  title?: string;
+  layout?: 'sections' | 'summary';
   visible: boolean;
   sections: FilterSection[];
   isDark: boolean;
@@ -120,10 +125,14 @@ function Chip({
   );
 }
 
-export function FilterSheet({ visible, sections, isDark, header, onReset, onClose, onApply }: FilterSheetProps) {
+export function FilterSheet({ visible, sections, isDark, header, onReset, onClose, onApply, layout = 'sections', title = '筛选' }: FilterSheetProps) {
   const { colors } = useAppTheme();
   // 输入型分区的本地草稿，避免受 URL 参数回写影响光标
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [expandedSections, setExpandedSections] = useState<string[]>([]);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const editingSection = sections.find((section) => section.key === editingKey);
+  const returnToSummary = () => { Keyboard.dismiss(); flushInputDrafts(); setEditingKey(null); };
   // 输入型分区的防抖计时器，按 section.key 区分
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const dirtyInputKeys = useRef<Set<string>>(new Set());
@@ -142,6 +151,8 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
 
   useEffect(() => {
     if (visible) {
+      setEditingKey(null);
+      setExpandedSections([]);
       const next: Record<string, string> = {};
       for (const section of sections) {
         if (section.input) next[section.key] = section.value ?? '';
@@ -195,6 +206,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
     <>
       {header}
       {sections.map((section) => {
+        if (layout === 'summary' && editingKey !== section.key) return null;
         const inputStyle = {
           backgroundColor: isDark ? colors.input : colors.cardMuted,
           borderRadius: 10,
@@ -215,12 +227,27 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
         const selectedSet = new Set(selectedValues);
         const showAllChip = !section.input;
         const showSearchPicker = Boolean(section.artistSearch || section.eventSearch || section.searchPlaceholder);
+        const collapsible = layout === 'sections' && section.collapsedSummary !== undefined;
+        const expanded = !collapsible || expandedSections.includes(section.key);
 
         return (
           <View key={section.key} style={{ marginBottom: 18 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: subText, marginBottom: 10 }}>
+            {collapsible ? <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={section.title}
+              accessibilityState={{ expanded }}
+              onPress={() => setExpandedSections((keys) => expanded ? keys.filter((key) => key !== section.key) : [...keys, section.key])}
+              style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12,
+                paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.card, marginBottom: expanded ? 10 : 0 }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{section.title}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, textAlign: 'right', fontSize: 13, color: colors.textSecondary }}>{section.collapsedSummary}</Text>
+              <AppIcon name="chevron" variant={expanded ? 'up' : 'down'} size={16} color={colors.textSecondary} />
+            </TouchableOpacity> : layout === 'sections' ? <Text style={{ fontSize: 13, fontWeight: '700', color: subText, marginBottom: 10 }}>
               {section.title}
-            </Text>
+            </Text> : null}
+
+            {expanded ? <>
 
             {section.beforeContent ? (
               <View style={{ marginBottom: 10 }}>{section.beforeContent}</View>
@@ -285,7 +312,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
 
             {section.searchPlaceholder ? (() => {
               const selectedOptions = allOptions.filter((option) => selectedSet.has(option.value));
-              const candidates = options.filter((option) => !selectedSet.has(option.value));
+              const candidates = layout === 'summary' ? options : options.filter((option) => !selectedSet.has(option.value));
               const visibleCandidates = candidates.slice(0, query ? 80 : 32);
               const toggle = (value: string) => {
                 const selected = selectedSet.has(value);
@@ -294,14 +321,14 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
                 } else setSectionValue(section, selected ? null : value);
               };
               return <>
-                {selectedOptions.length ? <View style={{ marginBottom: 10 }}>
+                {layout !== 'summary' && selectedOptions.length ? <View style={{ marginBottom: 10 }}>
                   <Text style={{ marginBottom: 6, fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>已选中</Text>
                   <ChekiTagOptionList options={selectedOptions} selected onPress={toggle} />
 
                 </View> : null}
                 <SearchCreateField searchValue={drafts[section.key] ?? ''} onSearchChange={(text) => setDrafts((prev) => ({ ...prev, [section.key]: text }))}
                   placeholder={section.searchPlaceholder} inputVariant="bottomSheet" />
-                <ChekiTagOptionList options={visibleCandidates} onPress={toggle}>
+                <ChekiTagOptionList options={visibleCandidates} selectedValues={layout === 'summary' ? selectedValues : undefined} onPress={toggle}>
                   {!candidates.length ? <Text style={{ padding: 14, textAlign: 'center', fontSize: 13, color: colors.textMuted }}>{query ? '没有匹配的标签' : '暂无可选标签'}</Text> : null}
                   {candidates.length > visibleCandidates.length ? <Text style={{ padding: 12, textAlign: 'center', fontSize: 12, color: colors.textMuted }}>还有 {candidates.length - visibleCandidates.length} 个标签，输入关键词继续筛选</Text> : null}
                 </ChekiTagOptionList>
@@ -425,6 +452,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
                 })}
               </View>
             ) : null}
+            </> : null}
           </View>
         );
       })}
@@ -434,10 +462,17 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
   return (
     <BottomSheetDialog
       visible={visible}
-      title="筛选"
+      title={layout === 'summary' && editingSection ? editingSection.title : title}
       onClose={onClose}
+      onBack={layout === 'summary' && editingSection ? returnToSummary : undefined}
+      headerLeading={layout === 'summary' && editingSection ? (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回筛选" onPress={returnToSummary}
+          style={{ minWidth: 44, minHeight: 44, justifyContent: 'center' }}>
+          <AppIcon name="chevron" variant="back" size={22} color={colors.accent} />
+        </TouchableOpacity>
+      ) : undefined}
       scrollable
-      headerAccessory={(
+      headerAccessory={layout === 'summary' && editingSection ? undefined : (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="重置筛选"
@@ -447,9 +482,25 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
           <Text style={{ fontSize: 14, fontWeight: '700', color: colors.accent }}>重置</Text>
         </TouchableOpacity>
       )}
-      footer={onApply ? applyButton : undefined}
+      footer={onApply && !(layout === 'summary' && editingSection) ? applyButton : undefined}
       >
-      {content}
+      {layout === 'summary' && !editingSection ? (
+        <View style={{ backgroundColor: colors.card, borderRadius: 14, overflow: 'hidden' }}>
+          {sections.map((section, index) => {
+            const values = section.values ?? (section.value ? [section.value] : []);
+            const labels = values.map((value) => section.options?.find((option) => option.value === value)?.label ?? '已删除的标签');
+            const summary = labels.length > 2 ? `${labels.slice(0, 2).join('、')} +${labels.length - 2}` : labels.join('、') || '不限';
+            return <TouchableOpacity key={section.key} accessibilityRole="button" accessibilityLabel={`${section.title}，${summary}`}
+              onPress={() => setEditingKey(section.key)}
+              style={{ minHeight: 56, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12,
+                borderBottomWidth: index < sections.length - 1 ? 1 : 0, borderBottomColor: colors.divider }}>
+              <Text style={{ fontSize: 14, color: colors.text }}>{section.title}</Text>
+              <Text numberOfLines={2} style={{ flex: 1, textAlign: 'right', fontSize: 13, color: colors.textSecondary }}>{summary}</Text>
+              <AppIcon name="chevron" size={16} color={colors.textMuted} />
+            </TouchableOpacity>;
+          })}
+        </View>
+      ) : content}
     </BottomSheetDialog>
   );
 }

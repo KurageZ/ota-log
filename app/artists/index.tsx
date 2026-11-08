@@ -1,11 +1,14 @@
-import { Platform } from 'react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { withAlpha } from '../../src/utils/color';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, ActivityIndicator,
+  View, Text, FlatList, ScrollView, TouchableOpacity, ActivityIndicator,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, router, useFocusEffect } from 'expo-router';
+import type { SearchBarCommands } from 'react-native-screens';
 import { NativeAddToolbar } from '../../src/components/native-add-toolbar';
 import { useDB } from '../../src/context/DBContext';
 import { Artist } from '../../src/types/models';
@@ -17,7 +20,7 @@ import { useAppTheme } from '../../src/theme/appTheme';
 import { SearchFilterBar } from '../../src/components/SearchFilterBar';
 import { FilterSheet, FilterSection } from '../../src/components/FilterSheet';
 import { FilteredEmptyState } from '../../src/components/FilteredEmptyState';
-import { AppIcon } from '../../src/components/AppIcon';
+import { AppIcon, getAppIconSFSymbol } from '../../src/components/AppIcon';
 import { showOperationFailedAlert } from '../../src/utils/failureAlert';
 import { hapticError, hapticFavoriteToggle } from '../../src/utils/haptics';
 import { SCROLL_SCREEN_SAFE_AREA_EDGES } from '../../src/utils/safeArea';
@@ -34,12 +37,13 @@ import {
   MasterPaneHeader,
 } from '../../src/components/adaptive/MasterDetailLayout';
 import { ArtistDetailScreen } from './[id]/index';
+import { ReadingContainer } from '../../src/components/adaptive/AppContainers';
 
 type FavoriteFilter = 'favorite' | 'not_favorite' | null;
 type ArtistEventFilter = 'attended' | null;
 type ArtistTypeFilter = 'person' | 'group' | 'unset' | null;
 interface ArtistFilterDraft {
-  tagId: string | null;
+  tagIds: string[];
   favoriteFilter: FavoriteFilter;
   hasChekiOnly: boolean;
   eventFilter: ArtistEventFilter;
@@ -47,7 +51,7 @@ interface ArtistFilterDraft {
   typeFilter: ArtistTypeFilter;
 }
 const EMPTY_ARTIST_FILTERS: ArtistFilterDraft = {
-  tagId: null,
+  tagIds: [],
   favoriteFilter: null,
   hasChekiOnly: false,
   eventFilter: null,
@@ -64,6 +68,18 @@ const browsingStates = new WeakMap<ReturnType<typeof useDB>, ArtistFilterDraft &
 export default function ArtistsScreen() {
   const db = useDB();
   const { colors, isDark } = useAppTheme();
+  const [reduceTransparency, setReduceTransparency] = useState(true);
+
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    let active = true;
+    void AccessibilityInfo.isReduceTransparencyEnabled().then((enabled) => {
+      if (active) setReduceTransparency(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency);
+    return () => { active = false; subscription.remove(); };
+  }, []);
   const initialBrowsingState = useMemo(() => browsingStates.get(db) ?? {
     ...EMPTY_ARTIST_FILTERS, searchQuery: '',
   }, [db]);
@@ -71,7 +87,7 @@ export default function ArtistsScreen() {
   const [artists, setArtists] = useState<Artist[]>([]);
   const createArtist = () => router.push('/artists/new');
   const [tags, setTags] = useState<Array<{ id: string; name: string; artistIds: Set<string> }>>([]);
-  const [tagId, setTagId] = useState<string | null>(initialBrowsingState.tagId);
+  const [tagIds, setTagIds] = useState<string[]>(initialBrowsingState.tagIds);
   const [favoriteFilter, setFavoriteFilter] = useState<FavoriteFilter>(initialBrowsingState.favoriteFilter);
   const [hasChekiOnly, setHasChekiOnly] = useState(initialBrowsingState.hasChekiOnly);
   const [chekiArtistIds, setChekiArtistIds] = useState<Set<string>>(new Set());
@@ -83,20 +99,30 @@ export default function ArtistsScreen() {
   const [showTypeNotice, setShowTypeNotice] = useState(false);
   const [searchQuery, setSearchQuery] = useState(initialBrowsingState.searchQuery);
   const [filterVisible, setFilterVisible] = useState(false);
+  const [filterScope, setFilterScope] = useState<'all' | 'tag'>('all');
   const [filterDraft, setFilterDraft] = useState<ArtistFilterDraft>(EMPTY_ARTIST_FILTERS);
+  const openFilter = (scope: typeof filterScope) => {
+    setFilterScope(scope);
+    setFilterDraft({ tagIds, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter });
+    setFilterVisible(true);
+  };
   const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null);
   const [detailWidth, setDetailWidth] = useState<number | undefined>();
   const { isWide } = useWindowMode();
-
+  const compactToolbar = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26 && !isWide;
+  const searchBarRef = useRef<SearchBarCommands | null>(null);
+  useEffect(() => {
+    if (compactToolbar) searchBarRef.current?.setText(searchQuery);
+  }, [compactToolbar, searchQuery]);
   useEffect(() => {
     browsingStates.set(db, {
-      searchQuery, tagId, favoriteFilter,
+      searchQuery, tagIds, favoriteFilter,
       hasChekiOnly, eventFilter, groupFilter, typeFilter,
     });
-  }, [db, searchQuery, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
+  }, [db, searchQuery, tagIds, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
 
   const parentNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -108,9 +134,9 @@ export default function ArtistsScreen() {
 
   const filteredArtists = useMemo(() => {
     const searched = filterArtistsByQuery(artists, searchQuery, oshiArtistId);
-    const tag = tags.find((item) => item.id === tagId);
+    const selectedTags = tags.filter((item) => tagIds.includes(item.id));
     return searched.filter((artist) => {
-      if (tagId && !tag?.artistIds.has(artist.id)) return false;
+      if (tagIds.length && !selectedTags.some((tag) => tag.artistIds.has(artist.id))) return false;
       if (favoriteFilter === 'favorite' && artist.is_favorite !== 1) return false;
       if (favoriteFilter === 'not_favorite' && artist.is_favorite === 1) return false;
       if (hasChekiOnly && !chekiArtistIds.has(artist.id)) return false;
@@ -125,7 +151,7 @@ export default function ArtistsScreen() {
       if (typeFilter === 'unset' && artist.artist_type != null) return false;
       return true;
     });
-  }, [artists, searchQuery, oshiArtistId, tags, tagId, favoriteFilter, hasChekiOnly, chekiArtistIds, eventFilter, eventArtistIds, groupFilter, typeFilter, currentGroupLabels]);
+  }, [artists, searchQuery, oshiArtistId, tags, tagIds, favoriteFilter, hasChekiOnly, chekiArtistIds, eventFilter, eventArtistIds, groupFilter, typeFilter, currentGroupLabels]);
 
   useEffect(() => {
     void AsyncStorage.getItem(ARTIST_TYPE_NOTICE_DISMISSED_KEY).then((dismissed) => {
@@ -183,21 +209,15 @@ export default function ArtistsScreen() {
 
   const filterSections = useMemo<FilterSection[]>(() => [
     {
-      key: 'type',
-      title: '艺人类型',
-      value: filterDraft.typeFilter,
-      onChange: (value) => setFilterDraft((draft) => ({ ...draft, typeFilter: value as ArtistTypeFilter })),
-      options: [
-        { value: 'person', label: '个人' },
-        { value: 'group', label: '团体' },
-        { value: 'unset', label: '未设置' },
-      ],
-    },
-    {
       key: 'tag',
       title: '标签',
-      value: filterDraft.tagId,
-      onChange: (value) => setFilterDraft((draft) => ({ ...draft, tagId: value })),
+      searchPlaceholder: '搜索艺人标签…',
+      value: null,
+      multiple: true,
+      values: filterDraft.tagIds,
+      onChange: (value) => setFilterDraft((draft) => ({ ...draft, tagIds: value ? [value] : [] })),
+      onValuesChange: (values) => setFilterDraft((draft) => ({ ...draft, tagIds: values })),
+      beforeContent: <Text style={{ fontSize: 12, color: colors.textSecondary }}>匹配任意一个所选标签</Text>,
       options: tags.map((tag) => ({ value: tag.id, label: tag.name })),
     },
     {
@@ -225,21 +245,25 @@ export default function ArtistsScreen() {
       options: [{ value: 'attended', label: '参加过活动' }],
     },
     {
+      key: 'type',
+      title: '艺人类型',
+      value: filterDraft.typeFilter,
+      onChange: (value) => setFilterDraft((draft) => ({ ...draft, typeFilter: value as ArtistTypeFilter })),
+      options: [{ value: 'person', label: '个人' }, { value: 'group', label: '团体' }, { value: 'unset', label: '未设置' }],
+    },
+    {
       key: 'group',
       title: '所属团体',
       value: filterDraft.groupFilter,
       onChange: (value) => setFilterDraft((draft) => ({ ...draft, groupFilter: value as ArtistGroupFilter })),
-      options: [
-        { value: 'has_parent', label: '有所属团体' },
-        { value: 'no_parent', label: '无所属团体' },
-      ],
+      options: [{ value: 'has_parent', label: '有所属团体' }, { value: 'no_parent', label: '无所属团体' }],
     },
-  ], [filterDraft, tags]);
+  ], [filterDraft, tags, colors.textSecondary]);
 
   const clearFilter = useCallback(() => {
     setSearchQuery('');
     setFavoriteFilter(null);
-    setTagId(null);
+    setTagIds([]);
     setHasChekiOnly(false);
     setEventFilter(null);
     setGroupFilter(null);
@@ -248,8 +272,8 @@ export default function ArtistsScreen() {
 
   const activeSearchFilters = useMemo(() => {
     const filters: Array<{ id: string; label: string; onPress: () => void }> = [];
-    if (tagId) {
-      filters.push({ id: `tag:${tagId}`, label: tags.find((tag) => tag.id === tagId)?.name ?? '已删除的标签', onPress: () => setTagId(null) });
+    for (const tagId of tagIds) {
+      filters.push({ id: `tag:${tagId}`, label: tags.find((tag) => tag.id === tagId)?.name ?? '已删除的标签', onPress: () => setTagIds((ids) => ids.filter((id) => id !== tagId)) });
     }
     if (favoriteFilter) {
       filters.push({ id: `favorite:${favoriteFilter}`, label: favoriteFilter === 'favorite' ? '已收藏' : '未收藏', onPress: () => setFavoriteFilter(null) });
@@ -275,7 +299,11 @@ export default function ArtistsScreen() {
       });
     }
     return filters;
-  }, [tags, tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
+  }, [tags, tagIds, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter]);
+
+  const additionalSearchFilters = activeSearchFilters.filter((filter) =>
+    !filter.id.startsWith('tag:') && filter.id !== 'favorite:favorite'
+  );
 
   const handleToggleFavorite = async (artist: Artist) => {
     if (artist.id === oshiArtistId && artist.is_favorite === 1) {
@@ -313,14 +341,73 @@ export default function ArtistsScreen() {
     setSelectedArtistId(filteredArtists[0]?.id ?? null);
   }, [artists, filteredArtists, isWide, selectedArtistId]);
 
+  const filterToolbar = (
+          <View testID="artist-filter-toolbar"
+            style={{ backgroundColor: compactToolbar ? colors.screen : colors.header }}>
+          {!compactToolbar && !reduceTransparency && Platform.OS === 'ios' ? <LinearGradient testID="artist-filter-edge" pointerEvents="none"
+            colors={[colors.header, withAlpha(colors.header, 0)]}
+            style={{ position: 'absolute', bottom: -12, height: 12, left: 0, right: 0 }} /> : null}
+          <ReadingContainer style={compactToolbar ? { paddingHorizontal: 0 } : { paddingTop: 12 }}>
+          {!compactToolbar ? <SearchFilterBar
+            keyword={searchQuery}
+            onKeywordChange={setSearchQuery}
+            placeholder="搜索艺人"
+            onOpenFilter={() => openFilter('all')}
+            showFilterButton={false}
+            inputAppearance="outlined"
+            inputBackgroundColor={colors.input}
+            showActiveFilters={false}
+            activeFilters={activeSearchFilters}
+            activeCount={activeSearchFilters.length}
+            isDark={isDark}
+          /> : null}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={{ marginBottom: compactToolbar ? 4 : 12 }}
+            contentContainerStyle={{ alignItems: 'center', gap: 8 }}
+          >
+            {[
+              { id: 'tag', label: tagIds.length > 3 ? `标签 · ${tagIds.length}` : '标签', active: tagIds.length > 0,
+                accessibilityLabel: '按标签筛选', icon: 'chevron' as const, variant: 'down' as const, onPress: () => openFilter('tag') },
+              ...(tagIds.length <= 3 ? activeSearchFilters.filter((filter) => filter.id.startsWith('tag:')).map((filter) => ({
+                ...filter, active: true, accessibilityLabel: `移除筛选：${filter.label}`, icon: 'close' as const,
+              })) : []),
+              { id: 'favorite', label: '已收藏', active: favoriteFilter === 'favorite',
+                accessibilityLabel: '只看已收藏', onPress: () => setFavoriteFilter((value) => value === 'favorite' ? null : 'favorite') },
+              ...(!compactToolbar ? [{ id: 'all', label: activeSearchFilters.length ? `全部筛选 · ${activeSearchFilters.length}` : '全部筛选', active: activeSearchFilters.length > 0,
+                accessibilityLabel: '全部筛选', icon: 'filter' as const, onPress: () => openFilter('all') }] : []),
+              ...additionalSearchFilters.map((filter) => ({ ...filter, active: true,
+                accessibilityLabel: `移除筛选：${filter.label}`, icon: 'close' as const })),
+            ].map((item) => (
+              <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={item.accessibilityLabel}
+                accessibilityState={{ selected: item.active }} onPress={item.onPress}
+                style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}>
+                <View style={{ minHeight: 32, paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 6,
+                  borderWidth: 1, borderColor: item.active ? colors.accent : colors.inputBorder,
+                  backgroundColor: item.active ? colors.accent : colors.card }}>
+                  <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: item.active ? colors.onAccent : colors.text }}>{item.label}</Text>
+                  {'icon' in item && item.icon ? <AppIcon name={item.icon} variant={'variant' in item ? item.variant : undefined} size={14} color={item.active ? colors.onAccent : colors.textSecondary} /> : null}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          </ReadingContainer>
+        </View>
+  );
+
   return (
     <>
       <Stack.Screen
         options={{
           title: '艺人管理',
+          headerTransparent: compactToolbar,
+          scrollEdgeEffects: compactToolbar ? { top: 'soft' } : undefined,
+          headerBackButtonDisplayMode: 'minimal',
           headerShown: !isWide,
           headerTitleAlign: 'center',
-          headerStyle: { backgroundColor: colors.header },
+          headerStyle: { backgroundColor: compactToolbar ? 'transparent' : colors.header },
           headerShadowVisible: false,
           headerTintColor: colors.accent,
           headerTitleStyle: { color: colors.heading, fontWeight: '700' },
@@ -332,6 +419,22 @@ export default function ArtistsScreen() {
           ),
         }}
       />
+      {compactToolbar ? <Stack.SearchBar
+        ref={searchBarRef}
+        placement="stacked"
+        allowToolbarIntegration={false}
+        placeholder="搜索艺人"
+        cancelButtonText="取消"
+        autoCapitalize="none"
+        hideWhenScrolling
+        hideNavigationBar={false}
+        obscureBackground={false}
+        onFocus={() => searchBarRef.current?.setText(searchQuery)}
+        onChangeText={(event) => setSearchQuery(event.nativeEvent.text)}
+        onCancelButtonPress={() => setSearchQuery('')}
+        tintColor={colors.accent}
+        textColor={colors.text}
+      /> : null}
       <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: bg }}>
         <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
           <View
@@ -350,7 +453,18 @@ export default function ArtistsScreen() {
               colors={colors}
             />
           ) : null}
-          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+          {!compactToolbar ? filterToolbar : null}
+
+        <FlatList
+          contentInsetAdjustmentBehavior="automatic"
+          data={filteredArtists}
+          keyExtractor={(a) => a.id}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: compactToolbar ? 8 : 12, paddingBottom: 32 }}
+          ListHeaderComponent={<>
+          {compactToolbar ? filterToolbar : null}
           {showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (
             <View style={{
               marginBottom: 12, padding: 14, borderRadius: 14,
@@ -379,18 +493,6 @@ export default function ArtistsScreen() {
               </View>
             </View>
           ) : null}
-          <SearchFilterBar
-            keyword={searchQuery}
-            onKeywordChange={setSearchQuery}
-            placeholder="输入关键词搜索"
-            onOpenFilter={() => {
-              setFilterDraft({ tagId, favoriteFilter, hasChekiOnly, eventFilter, groupFilter, typeFilter });
-              setFilterVisible(true);
-            }}
-            activeFilters={activeSearchFilters}
-            activeCount={activeSearchFilters.length}
-            isDark={isDark}
-          />
           {loadFailed ? (
             <View
               style={{
@@ -418,16 +520,7 @@ export default function ArtistsScreen() {
               </TouchableOpacity>
             </View>
           ) : null}
-        </View>
-
-        <FlatList
-          contentInsetAdjustmentBehavior="automatic"
-          data={filteredArtists}
-          keyExtractor={(a) => a.id}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+</>}
           ListEmptyComponent={
             <View style={{ alignItems: 'center', paddingTop: 60 }}>
               {isLoading ? (
@@ -521,7 +614,7 @@ export default function ArtistsScreen() {
                   <View style={{ flexDirection: 'row', gap: 16, marginLeft: 8 }}>
                     <TouchableOpacity
                       onPress={() => handleToggleFavorite(artist)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
                     >
                       <AppIcon
                         name="favorite"
@@ -561,13 +654,17 @@ export default function ArtistsScreen() {
           ) : null}
         </View>
         <FilterSheet
+          title={filterScope === 'tag' ? '标签筛选' : '全部筛选'}
           visible={filterVisible}
-          sections={filterSections}
+          sections={filterScope === 'all' ? filterSections.map((section) => section.key === 'tag' ? {
+            ...section, collapsedSummary: filterDraft.tagIds.length ? `已选 ${filterDraft.tagIds.length} 个` : '不限标签',
+          } : section) : filterSections.filter((section) => section.key === filterScope)}
           isDark={isDark}
-          onReset={() => setFilterDraft(EMPTY_ARTIST_FILTERS)}
+          onReset={() => setFilterDraft((draft) => filterScope === 'tag' ? { ...draft, tagIds: [] }
+            : EMPTY_ARTIST_FILTERS)}
           onClose={() => setFilterVisible(false)}
           onApply={() => {
-            setTagId(filterDraft.tagId);
+            setTagIds(filterDraft.tagIds);
             setFavoriteFilter(filterDraft.favoriteFilter);
             setHasChekiOnly(filterDraft.hasChekiOnly);
             setEventFilter(filterDraft.eventFilter);
@@ -579,7 +676,14 @@ export default function ArtistsScreen() {
       </SafeAreaView>
 
       {process.env.EXPO_OS === 'ios' && !isWide ? (
-        <NativeAddToolbar accessibilityLabel="新建艺人" onPress={createArtist} />
+        <NativeAddToolbar accessibilityLabel="新建艺人" onPress={createArtist}
+          leading={compactToolbar ? (
+            <Stack.Toolbar.Button icon={getAppIconSFSymbol('filter')} separateBackground
+              accessibilityLabel={activeSearchFilters.length ? `筛选，已启用 ${activeSearchFilters.length} 项条件` : '筛选'}
+              selected={activeSearchFilters.length > 0} onPress={() => openFilter('all')}>
+              {activeSearchFilters.length > 0 ? <Stack.Toolbar.Badge>{String(activeSearchFilters.length)}</Stack.Toolbar.Badge> : null}
+            </Stack.Toolbar.Button>
+          ) : undefined} />
       ) : null}
     </>
   );

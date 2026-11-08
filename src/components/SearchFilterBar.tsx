@@ -17,6 +17,9 @@ interface SearchFilterBarProps {
   buttonLabel?: string;
   activeFilters?: ActiveFilterChip[];
   showActiveFilters?: boolean;
+  showFilterButton?: boolean;
+  inputAppearance?: 'outlined' | 'filled';
+  inputBackgroundColor?: string;
   clearButtonBehavior?: 'native' | 'custom';
   /** 已生效的筛选条件数量，用于按钮上的红点角标 */
   activeCount: number;
@@ -32,6 +35,9 @@ export function SearchFilterBar({
   buttonLabel,
   activeFilters = [],
   showActiveFilters = true,
+  showFilterButton = true,
+  inputAppearance = 'outlined',
+  inputBackgroundColor,
   clearButtonBehavior = 'native',
   activeCount,
   filterExpanded = false,
@@ -52,9 +58,9 @@ export function SearchFilterBar({
           alignContent: 'center',
           flexWrap: hasFilterChips ? 'wrap' : 'nowrap',
           gap: 8,
-          backgroundColor: isDark ? colors.input : colors.cardMuted,
+          backgroundColor: inputBackgroundColor ?? (isDark ? colors.input : colors.cardMuted),
           borderRadius: 10,
-          borderWidth: 1,
+          borderWidth: inputAppearance === 'filled' ? 0 : 1,
           borderColor: colors.inputBorder,
           paddingHorizontal: 10,
           height: hasFilterChips ? undefined : 44,
@@ -71,7 +77,8 @@ export function SearchFilterBar({
             onPress={filter.onPress}
             activeOpacity={filter.onPress ? 0.72 : 1}
             style={{
-              height: 26,
+              minHeight: 44,
+              minWidth: 44,
               maxWidth: 128,
               borderRadius: 999,
               paddingLeft: 9,
@@ -126,7 +133,7 @@ export function SearchFilterBar({
         ) : null}
       </View>
 
-      <TouchableOpacity
+      {showFilterButton ? <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={hasActive ? `筛选，已启用 ${activeCount} 项条件` : '筛选'}
         accessibilityState={{ expanded: filterExpanded }}
@@ -170,7 +177,7 @@ export function SearchFilterBar({
             <Text style={{ fontSize: 10, fontWeight: '800', color: colors.onAccent }}>{activeCount}</Text>
           </View>
         ) : null}
-      </TouchableOpacity>
+      </TouchableOpacity> : null}
     </View>
   );
 }

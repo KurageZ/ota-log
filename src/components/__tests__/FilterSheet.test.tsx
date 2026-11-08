@@ -3,6 +3,7 @@ import type { ComponentType, ForwardedRef, ReactNode } from 'react';
 import { BackHandler, View, TextInput, TouchableOpacity } from 'react-native';
 import type { Artist, Event } from '../../types/models';
 import { FilterSheet, type FilterSection } from '../FilterSheet';
+import { BottomSheetDialog } from '../BottomSheetDialog';
 
 const mockPresent = jest.fn();
 const mockDismiss = jest.fn();
@@ -148,6 +149,55 @@ describe('FilterSheet', () => {
     act(() => {
       renderer.unmount();
     });
+  });
+
+  test.each([false, true])('summary navigation retains tag drafts and keeps candidate rows in place (dark=%s)', (isDark) => {
+    const onApply = jest.fn();
+    const React = require('react');
+    function Harness() {
+      const [values, setValues] = React.useState(['summer']);
+      return <FilterSheet visible layout="summary" isDark={isDark} onClose={() => {}} onReset={() => setValues([])} onApply={onApply} sections={[{
+        key: 'tags', title: '标签', value: null, multiple: true, values, onChange: () => {}, onValuesChange: setValues,
+        searchPlaceholder: '搜索标签…', options: [{ value: 'summer', label: '夏日' }, { value: 'winter', label: '冬日' }],
+      }]} />;
+    }
+    act(() => { renderer = create(<Harness />); });
+    const button = (label: string) => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === label)!;
+    expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
+    act(() => button('标签，夏日').props.onPress());
+    expect(renderer.root.findByType(BottomSheetDialog).props.title).toBe('标签');
+    expect(renderer.root.findByType(BottomSheetDialog).props.footer).toBeUndefined();
+    act(() => button('选择标签 冬日').props.onPress());
+    expect(button('移除标签 冬日')).toBeDefined();
+    expect(button('移除标签 夏日')).toBeDefined();
+    expect(onApply).not.toHaveBeenCalled();
+    act(() => renderer.root.findByType(BottomSheetDialog).props.onBack());
+    expect(button('标签，夏日、冬日')).toBeDefined();
+    act(() => button('标签，夏日、冬日').props.onPress());
+    act(() => button('返回筛选').props.onPress());
+    act(() => button('应用筛选').props.onPress());
+    expect(onApply).toHaveBeenCalledTimes(1);
+    act(() => button('重置筛选').props.onPress());
+    expect(button('标签，不限')).toBeDefined();
+  });
+
+  test.each([false, true])('collapsed sections reveal controls on demand and reset on reopening (dark=%s)', (isDark) => {
+    const onChange = jest.fn();
+    const render = (visible: boolean) => <FilterSheet visible={visible} isDark={isDark} onClose={() => {}} onReset={() => {}} sections={[{
+      key: 'tag', title: '标签', collapsedSummary: '夏日', value: 'summer', onChange,
+      searchPlaceholder: '搜索标签…', options: [{ value: 'summer', label: '夏日' }],
+    }]} />;
+    act(() => { renderer = create(render(true)); });
+    const heading = () => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '标签')!;
+    expect(heading().props.accessibilityState.expanded).toBe(false);
+    expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
+    act(() => heading().props.onPress());
+    expect(renderer.root.findAllByType(TextInput)).toHaveLength(1);
+    act(() => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '移除标签 夏日')!.props.onPress());
+    expect(onChange).toHaveBeenCalledWith(null);
+    act(() => renderer.update(render(false)));
+    act(() => renderer.update(render(true)));
+    expect(heading().props.accessibilityState.expanded).toBe(false);
   });
 
   test.each([false, true])('tag search uses separate selected rows and candidates (dark=%s)', (isDark) => {
