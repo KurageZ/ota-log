@@ -119,7 +119,7 @@ DEFAULT_CALENDAR_WEEK_START = 'sunday';
 
 | 用途 | Size | Weight | 说明 |
 |------|------|--------|------|
-| 页面标题 | 24-26 | 800-900 | 日历、统计、艺人管理等 |
+| 自绘页面标题 | 24-26 | 800-900 | 日历、统计等；原生导航标题由系统布局管理 |
 | 详情页主标题 | 20-24 | 800-900 | 活动详情、艺人详情 |
 | 卡片标题 | 16 | 700-800 | EventCard、首页卡片 |
 | 列表标题 | 14-15 | 600-800 | 菜单、排行、列表 |
@@ -287,15 +287,15 @@ Section 是页面级分组。Section 标题放在卡片外，左侧使用 3x16 a
 
 文件：`src/components/SearchFilterBar.tsx`
 
-用于活动、艺人、拍立得等列表页的搜索与筛选入口。
+用于需要内容区搜索的列表页；艺人管理的平台选择见 [艺人管理与详情](artist-pages.md)。
 
 - 搜索容器最小高度 44，圆角 10。
-- 有 active filter chip 时搜索框自动换行，chip 最高 26px。
-- 页面可通过 `showActiveFilters={false}` 保持纯搜索输入；此时搜索框固定为 44px，高亮筛选按钮并用数量 badge 表达筛选状态。
+- 启用 active filter chip 时搜索框可自动换行，chip 触控区域至少 44×44pt。
+- 页面可通过 `showActiveFilters={false}` 保持纯搜索输入；此时搜索框固定为 44pt。筛选状态由页面指定的筛选入口或条件栏表达。
 - 筛选按钮 44x44，激活时背景 `accent`，右上显示红色数量 badge。
 - active filter chip 使用 `accent` 透明底和 `accentBorder`。
 
-不要为相邻列表页重写一套搜索筛选 UI。
+优先复用此组件或平台原生搜索；页面专属的条件展示方式以对应页面规范为准。
 
 ### BottomSheetDialog
 
@@ -554,8 +554,8 @@ Shell：
 
 - 顶部使用明确页面标题，例如「艺人管理」「电子切册」。
 - iOS 独立 Stack 的普通滚动页保持底部 edge-to-edge，不用外层 `SafeAreaView` 隔出固定空白；滚动容器使用 `contentInsetAdjustmentBehavior="automatic"`，内容末尾间距保留在可滚动区域内。Android 继续使用底部安全区保护。
-- 搜索和筛选统一走 `SearchFilterBar` + `FilterSheet`。
-- 已生效筛选默认在搜索框内以 chip 展示，可点击移除；电子切册和所有活动页例外，只通过筛选按钮激活态与数量 badge 表达，避免条件挤压搜索输入。
+- 搜索复用平台原生搜索或 `SearchFilterBar`，筛选面板复用 `FilterSheet`。
+- 已生效条件按页面规范展示，避免重复表达：艺人管理使用统一的横向快捷筛选栏（见 [页面规范](artist-pages.md)）；电子切册和所有活动页通过筛选按钮激活态与数量 badge 表达。其他使用搜索框内 chip 的页面保留对应交互。
 - 空态要说明下一步，例如新建活动、导入艺人、添加拍立得，而不是只写「暂无数据」。
 - 大列表优先使用 `FlatList` 或虚拟化结构，不要用长 `ScrollView`。
 
