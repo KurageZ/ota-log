@@ -70,15 +70,40 @@ describe('unified tag management', () => {
     act(() => button(kind === 'artist' ? '新建艺人标签' : '新建拍立得标签').props.onPress());
     expect(button('创建标签').props.disabled).toBe(true);
     const input = () => tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!;
-    act(() => input().props.onChangeText('新标签'));
+    const originalInput = input();
+    for (const text of ['x', 'xi', 'xin', '新', '新标签']) {
+      act(() => input().props.onChangeText(text));
+      expect(input()).toBe(originalInput);
+      expect(input().props.value).toBeUndefined();
+      expect(input().props.defaultValue).toBe('');
+    }
+    expect(button('创建标签').props.disabled).toBe(false);
     const repository = kind === 'artist' ? mockDb.artistCollections : mockDb.chekiTags;
     repository.save.mockRejectedValueOnce(new Error('disk full'));
     await act(async () => button('创建标签').props.onPress());
-    expect(input().props.value).toBe('新标签');
+    expect(input()).toBe(originalInput);
     await act(async () => button('创建标签').props.onPress());
     expect(repository.save).toHaveBeenLastCalledWith(null, '新标签', ...(kind === 'artist' ? [[], true] : []));
     expect((kind === 'artist' ? mockDb.chekiTags : mockDb.artistCollections).save).not.toHaveBeenCalled();
     expect(button('创建标签')).toBeUndefined();
+    act(() => button('新建标签').props.onPress());
+    act(() => button('新建拍立得标签').props.onPress());
+    expect(input()).not.toBe(originalInput);
+    expect(input().props.defaultValue).toBe('');
+    expect(button('创建标签').props.disabled).toBe(true);
+  });
+
+  test('seeds a new tag from the search and keeps that seed unchanged while typing', async () => {
+    await act(async () => { tree = create(<TagManagementScreen />); });
+    act(() => tree.root.findByType(TextInput).props.onChangeText('  演出  '));
+    act(() => button('新建标签').props.onPress());
+    act(() => button('新建拍立得标签').props.onPress());
+    const input = tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!;
+    expect(input.props.defaultValue).toBe('演出');
+    act(() => input.props.onChangeText('演出衣装'));
+    expect(input.props.defaultValue).toBe('演出');
+    await act(async () => button('创建标签').props.onPress());
+    expect(mockDb.chekiTags.save).toHaveBeenLastCalledWith(null, '演出衣装');
   });
 
   test('retries failed loading and shows both empty sections', async () => {
