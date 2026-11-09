@@ -141,10 +141,10 @@ function createRepositories(rawDb: Database.Database): Repositories {
 async function seedChekiWidgetGroups(rawDb: Database.Database, repositories: Repositories): Promise<void> {
   const now = '2026-08-25T00:00:00.000Z';
   const insertGroup = rawDb.prepare(
-    `INSERT INTO cheki_widget_groups (slot, name, source_type, created_at, updated_at)
-     VALUES (?, ?, NULL, ?, ?)`,
+    `INSERT INTO cheki_widget_groups (slot, id, name, source_type, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, ?, ?)`,
   );
-  for (let slot = 1; slot <= 6; slot += 1) insertGroup.run(slot, `分组 ${slot}`, now, now);
+  for (let slot = 1; slot <= 6; slot += 1) insertGroup.run(slot, `20000000-0000-4000-9000-${String(slot).padStart(12, '0')}`, `分组 ${slot}`, now, now);
   rawDb.prepare(
     `INSERT INTO artists (id, name, artist_type, is_favorite, created_at)
      VALUES ('widget-artist', 'Widget Artist', 'person', 0, ?)`,
@@ -414,6 +414,28 @@ describe('backup artist background metadata support', () => {
     }));
   });
 
+  test('round-trips dynamic UUID bindings and preserves an intentionally empty group list', async () => {
+    const slot = await repositories.chekiWidgetGroups.create();
+    const before = await repositories.chekiWidgetGroups.getEditorState(slot);
+    const payload = await buildBackupData(repositories);
+    await restoreBackupData(repositories, payload as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect((await repositories.chekiWidgetGroups.getEditorState(slot)).id).toBe(before.id);
+    await repositories.chekiWidgetGroups.delete(slot);
+    const empty = await buildBackupData(repositories);
+    await restoreBackupData(repositories, empty as unknown as Parameters<typeof restoreBackupData>[1]);
+    expect(await repositories.chekiWidgetGroups.listSummaries()).toEqual([]);
+  });
+
+  test('assigns UUIDs when restoring fixed-slot backups without IDs', async () => {
+    await seedChekiWidgetGroups(rawDb, repositories);
+    const payload = await buildBackupData(repositories);
+    payload.cheki_widget_groups.forEach((group) => { delete group.id; });
+    await restoreBackupData(repositories, payload as unknown as Parameters<typeof restoreBackupData>[1]);
+    const groups = await repositories.chekiWidgetGroups.listSummaries();
+    expect(new Set(groups.map((group) => group.id)).size).toBe(6);
+    expect((await repositories.chekiWidgetGroups.getEditorState(1)).source).toEqual({ type: 'manual', itemIds: ['widget-item-2', 'widget-item-1'] });
+  });
+
   test('restores backups without widget data as six unconfigured groups', async () => {
     await seedChekiWidgetGroups(rawDb, repositories);
 
@@ -434,6 +456,7 @@ describe('backup artist background metadata support', () => {
 
     await expect(repositories.chekiWidgetGroups.listSummaries()).resolves.toEqual(
       Array.from({ length: 6 }, (_, index) => ({
+        id: expect.any(String),
         slot: index + 1,
         name: `分组 ${index + 1}`,
         sourceType: null,

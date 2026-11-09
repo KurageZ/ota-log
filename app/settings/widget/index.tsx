@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ReadingContainer } from '../../../src/components/adaptive/AppContainers';
 import { AppIcon } from '../../../src/components/AppIcon';
 import { MenuCard, MenuItem } from '../../../src/components/SettingsMenu';
 import { useDB } from '../../../src/context/DBContext';
@@ -14,6 +15,7 @@ export default function WidgetSettingsScreen() {
   const db = useDB();
   const [groups, setGroups] = useState<ChekiWidgetGroupSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => {
     let active = true;
@@ -27,13 +29,24 @@ export default function WidgetSettingsScreen() {
     return () => { active = false; };
   }, [db, reloadKey]);
   useFocusEffect(load);
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const slot = await db.chekiWidgetGroups.create();
+      router.push(`/settings/widget/${slot}`);
+    } catch (error) {
+      Alert.alert('无法新建分组', error instanceof Error ? error.message : '请稍后再试');
+    } finally { setCreating(false); }
+  };
   return <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: colors.screen }}>
     <Stack.Screen options={{ title: '小组件设置' }} />
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
+      contentContainerStyle={{ paddingVertical: 16, paddingBottom: 40 }}
     >
-      <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, marginBottom: 4 }}>桌面小组件的系统选择器按编号选择分组；这里的自定义名称只用于 App 内管理。</Text>
+      <ReadingContainer style={{ gap: 10 }}>
+      <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, marginBottom: 4 }}>新建分组并设置照片来源，再在桌面小组件中按名称选择。多个小组件可以展示不同分组。</Text>
       {loadError ? (
         <View accessibilityRole="alert" style={{ minHeight: 240, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 24 }}>
           <AppIcon name="alert" size={28} color={colors.danger} />
@@ -57,7 +70,7 @@ export default function WidgetSettingsScreen() {
         <View style={{ minHeight: 240, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 24 }}>
           <AppIcon name="widget" size={30} color={colors.textMuted} />
           <Text style={{ color: colors.heading, fontSize: 16, fontWeight: '700' }}>暂无小组件分组</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center' }}>请重新进入此页面；固定分组会在数据库初始化时自动创建。</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center' }}>点击下方按钮创建第一个分组。</Text>
         </View>
       ) : (
         <MenuCard>
@@ -65,8 +78,8 @@ export default function WidgetSettingsScreen() {
             <MenuItem
               key={group.slot}
               icon="widget"
-              label={`分组 ${group.slot} · ${group.name}`}
-              accessibilityLabel={`编辑分组 ${group.slot}，${group.name}`}
+              label={group.name}
+              accessibilityLabel={`编辑分组，${group.name}`}
               subtitle={`${group.sourceType === 'manual' ? '手动选择' : group.sourceType === 'filter' ? '条件筛选' : '未配置'} · ${group.displayCount} 张`}
               tint={colors.settingsMenu.widget}
               onPress={() => router.push(`/settings/widget/${group.slot}`)}
@@ -75,6 +88,10 @@ export default function WidgetSettingsScreen() {
           ))}
         </MenuCard>
       )}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建分组" disabled={creating} onPress={create} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.accent }}>
+        <Text style={{ color: colors.onAccent, fontSize: 16, fontWeight: '700' }}>{creating ? '正在创建…' : '新建分组'}</Text>
+      </TouchableOpacity>
+      </ReadingContainer>
     </ScrollView>
   </SafeAreaView>;
 }

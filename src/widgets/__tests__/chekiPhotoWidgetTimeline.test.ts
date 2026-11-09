@@ -44,6 +44,23 @@ describe('createChekiPhotoWidgetTimeline', () => {
     expect(timeline[0].props.group1.trailingImageUri).toBeUndefined();
     expect(timeline[1].props.group1.imageUri).toBe('wide2');
   });
+  test('keys dynamic groups by UUID and keeps only surviving legacy aliases', () => {
+    const timeline = createChekiPhotoWidgetTimeline([
+      { ...group(['a']), id: 'uuid-seven', slot: 7 },
+      { ...group(['b']), id: 'uuid-two', slot: 2 },
+    ], 0);
+    expect(timeline[0].props['uuid-seven'].imageUri).toBe('a');
+    expect(timeline[0].props.group2).toBe(timeline[0].props['uuid-two']);
+    expect(timeline[0].props.group1).toBeUndefined();
+    expect(timeline[0].props.group7).toBeUndefined();
+  });
+  test('resuming mixed photo widths does not reset the medium batch after a full small-photo cycle', () => {
+    const source = { ...group(['a', 'b', 'c', 'wide']), imageSpans: [1, 1, 1, 2] };
+    const continuous = createChekiPhotoWidgetTimeline([source], 0);
+    const resumed = createChekiPhotoWidgetTimeline([{ ...source, initialIndex: 4 }], CHEKI_WIDGET_ROTATION_INTERVAL_MS * 4);
+    expect(resumed[0].props.group1).toEqual(continuous[4].props.group1);
+    expect(resumed[0].props.group1.imageUri).toBe('b');
+  });
   test('keeps one image fixed and does not duplicate a third image', () => {
     const timeline = createChekiPhotoWidgetTimeline([group(['only']), group(['a', 'b'])], 0);
     expect(timeline[0].props.group1).toEqual({ state: 'content', imageUri: 'only', smallImageUri: 'only', emptyDeepLink: 'otalog:///cheki' });
@@ -53,8 +70,7 @@ describe('createChekiPhotoWidgetTimeline', () => {
   test('renders empty slots and always emits the complete rolling window', () => {
     const timeline = createChekiPhotoWidgetTimeline([], 0);
     expect(timeline).toHaveLength(CHEKI_WIDGET_TIMELINE_ENTRY_COUNT);
-    expect(timeline[0].props.group6.state).toBe('unconfigured');
-    expect(timeline[0].props.group6.emptyDeepLink).toBe('otalog:///settings/widget/6');
+    expect(timeline[0].props).toEqual({});
   });
 
   test('aligns timeline entries to stable half-hour boundaries', () => {
@@ -67,6 +83,7 @@ describe('createChekiPhotoWidgetTimeline', () => {
 
 describe('createChekiWidgetGroupPresentation', () => {
   const resolvedGroup = (overrides: Partial<ResolvedChekiWidgetGroup>): ResolvedChekiWidgetGroup => ({
+    id: 'test-group-id',
     slot: 1,
     name: '分组 1',
     sourceType: 'filter',

@@ -26,7 +26,7 @@ import {
 import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from './chekiWidgetGroupSchema';
 import { defaultChekiWidgetGroupName, type ChekiWidgetSlot } from '../types/chekiWidgetGroups';
 
-export const CURRENT_VERSION = 27;
+export const CURRENT_VERSION = 28;
 
 interface LegacyEventV17Row {
   id: string;
@@ -427,13 +427,42 @@ async function migrateChekiWidgetGroups(db: SQLiteDatabase): Promise<void> {
     for (let slot = 1 as ChekiWidgetSlot; slot <= 6; slot = (slot + 1) as ChekiWidgetSlot) {
       await db.runAsync(
         `INSERT OR IGNORE INTO cheki_widget_groups
-          (slot, name, source_type, created_at, updated_at) VALUES (?, ?, NULL, ?, ?)`,
-        [slot, defaultChekiWidgetGroupName(slot), now, now],
+          (slot, id, name, source_type, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?)`,
+        [slot, generateId(), defaultChekiWidgetGroupName(slot), now, now],
       );
     }
   });
   const errors = await db.getAllAsync<Record<string, unknown>>('PRAGMA foreign_key_check');
   if (errors.length > 0) throw new Error('Cheki widget group migration foreign key verification failed');
+}
+
+async function migrateDynamicChekiWidgetGroups(db: SQLiteDatabase): Promise<void> {
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(cheki_widget_groups)');
+  if (columns.some((column) => column.name === 'id')) return;
+  const groups = await db.getAllAsync<{ slot: number }>('SELECT slot FROM cheki_widget_groups ORDER BY slot');
+  await db.runAsync('PRAGMA foreign_keys = OFF');
+  try {
+    await db.withTransactionAsync(async () => {
+      const schema = CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS[0]
+        .replace('cheki_widget_groups', 'cheki_widget_groups_next');
+      await db.runAsync(schema);
+      for (const group of groups) {
+        await db.runAsync(`INSERT INTO cheki_widget_groups_next
+          (slot, id, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date,
+           recent_days, recent_count, rotation_anchor_at, collection_fingerprint, created_at, updated_at)
+          SELECT slot, ?, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date,
+           recent_days, recent_count, rotation_anchor_at, collection_fingerprint, created_at, updated_at
+          FROM cheki_widget_groups WHERE slot = ?`, [generateId(), group.slot]);
+      }
+      await db.runAsync('DROP TABLE cheki_widget_groups');
+      await db.runAsync('ALTER TABLE cheki_widget_groups_next RENAME TO cheki_widget_groups');
+      await db.runAsync(CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS[1]);
+    });
+  } finally {
+    await db.runAsync('PRAGMA foreign_keys = ON');
+  }
+  const errors = await db.getAllAsync('PRAGMA foreign_key_check');
+  if (errors.length) throw new Error('Dynamic cheki widget group migration foreign key verification failed');
 }
 
 export async function runMigrations(db: SQLiteDatabase): Promise<void> {
@@ -603,6 +632,10 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.runAsync('ALTER TABLE artist_collections ADD COLUMN auto_include_members INTEGER NOT NULL DEFAULT 1 CHECK (auto_include_members IN (0, 1))');
     }
     // Future versions: add more `if (version < N)` blocks here
+  }
+
+  if (version < 28) {
+    await migrateDynamicChekiWidgetGroups(db);
   }
 
   if (version === 0) {

@@ -1,6 +1,7 @@
 import type { ChekiSpec } from '../domain/chekiSpec';
 
-export type ChekiWidgetSlot = 1 | 2 | 3 | 4 | 5 | 6;
+// Numeric route key retained for legacy widget links; widget bindings use the UUID.
+export type ChekiWidgetSlot = number;
 export type ChekiWidgetSourceType = 'manual' | 'filter';
 export type ChekiWidgetDatePreset = 'current_month' | 'current_year' | 'custom' | 'recent_days';
 export const CHEKI_WIDGET_ROTATION_INTERVAL_MS = 30 * 60 * 1000;
@@ -38,6 +39,7 @@ export interface ResolvedChekiWidgetItem {
 }
 
 export interface ChekiWidgetGroupSummary {
+  id: string;
   slot: ChekiWidgetSlot;
   name: string;
   sourceType: ChekiWidgetSourceType | null;
@@ -45,6 +47,7 @@ export interface ChekiWidgetGroupSummary {
 }
 
 export interface ChekiWidgetGroupEditorState {
+  id: string;
   slot: ChekiWidgetSlot;
   name: string;
   source: ChekiWidgetGroupSource | null;
@@ -52,6 +55,7 @@ export interface ChekiWidgetGroupEditorState {
 }
 
 export interface ResolvedChekiWidgetGroup {
+  id: string;
   slot: ChekiWidgetSlot;
   name: string;
   sourceType: ChekiWidgetSourceType | null;
@@ -62,7 +66,7 @@ export interface ResolvedChekiWidgetGroup {
 }
 
 export function isChekiWidgetSlot(value: number): value is ChekiWidgetSlot {
-  return Number.isInteger(value) && value >= 1 && value <= 6;
+  return Number.isSafeInteger(value) && value >= 1;
 }
 
 export function defaultChekiWidgetGroupName(slot: ChekiWidgetSlot): string {

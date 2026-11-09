@@ -213,7 +213,7 @@ export default function SettingsScreen() {
     </View>
   );
 
-  const widgetSection = Platform.OS === 'ios' ? (
+  const widgetSection = Platform.OS !== 'web' ? (
     <View>
       <SectionLabel label="小组件" />
       <MenuCard>

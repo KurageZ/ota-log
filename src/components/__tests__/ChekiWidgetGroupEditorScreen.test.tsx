@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -24,6 +24,8 @@ const mockDb = {
     listSummaries: jest.fn(),
     previewSource: jest.fn(),
     reset: jest.fn(),
+    delete: jest.fn(),
+    create: jest.fn(),
     save: jest.fn(),
   },
   artists: {
@@ -121,6 +123,7 @@ jest.mock('../native-text-toolbar', () => {
 });
 
 describe('ChekiWidgetGroupEditorScreen', () => {
+  const originalPlatform = Platform.OS;
   let editorRenderer: ReactTestRenderer | undefined;
   let selectRenderer: ReactTestRenderer | undefined;
   let settingsRenderer: ReactTestRenderer | undefined;
@@ -173,12 +176,52 @@ describe('ChekiWidgetGroupEditorScreen', () => {
   });
 
   afterEach(() => {
+    Platform.OS = originalPlatform;
     act(() => {
       editorRenderer?.unmount();
       selectRenderer?.unmount();
       settingsRenderer?.unmount();
     });
     clearChekiWidgetGroupDraft(1);
+  });
+
+  test('saves the Android draft from the header and disables actions while saving', async () => {
+    Platform.OS = 'android';
+    const { router } = require('expo-router');
+    let finishSave!: () => void;
+    mockDb.chekiWidgetGroups.save.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSave = resolve; }));
+    await act(async () => { editorRenderer = create(<ChekiWidgetGroupEditorScreen />); });
+    act(() => setChekiWidgetGroupDraft({ slot: 1, name: '精选', source: { type: 'manual', itemIds: ['item-1'] } }));
+    const header = () => editorRenderer!.root.findByType('StackScreen' as React.ElementType).props.options;
+    expect(header().headerRight().props.disabled).toBe(false);
+    await act(async () => { header().headerRight().props.onPress(); });
+    expect(mockDb.chekiWidgetGroups.save).toHaveBeenCalledWith(1, {
+      name: '精选', source: { type: 'manual', itemIds: ['item-1'] },
+    });
+    expect(header().headerLeft().props.disabled).toBe(true);
+    expect(header().headerRight().props.disabled).toBe(true);
+    expect(router.back).not.toHaveBeenCalled();
+    await act(async () => { finishSave(); });
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(getChekiWidgetGroupDraft(1)).toBeNull();
+  });
+
+  test('confirms discarding Android edits from the cancel header', async () => {
+    Platform.OS = 'android';
+    const { router } = require('expo-router');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    try {
+      await act(async () => { editorRenderer = create(<ChekiWidgetGroupEditorScreen />); });
+      act(() => setChekiWidgetGroupDraft({ slot: 1, name: '未保存', source: { type: 'manual', itemIds: ['item-1'] } }));
+      const header = editorRenderer!.root.findByType('StackScreen' as React.ElementType).props.options;
+      act(() => header.headerLeft().props.onPress());
+      expect(router.back).not.toHaveBeenCalled();
+      expect(mockDb.chekiWidgetGroups.save).not.toHaveBeenCalled();
+      expect(alert.mock.calls[0][0]).toBe('放弃本次修改？');
+      act(() => alert.mock.calls[0][2]!.find((action) => action.text === '放弃')!.onPress!());
+      expect(router.back).toHaveBeenCalledTimes(1);
+      expect(getChekiWidgetGroupDraft(1)).toBeNull();
+    } finally { alert.mockRestore(); }
   });
 
   test('saves photos selected on the child selection screen', async () => {
@@ -433,6 +476,29 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     expect(mockDb.chekiWidgetGroups.save).not.toHaveBeenCalled();
   });
 
+  test('creates a new group and opens its editor', async () => {
+    const { router } = require('expo-router');
+    mockDb.chekiWidgetGroups.create.mockResolvedValue(7);
+    await act(async () => { settingsRenderer = create(<WidgetSettingsScreen />); });
+    const button = settingsRenderer!.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '新建分组');
+    await act(async () => { await button!.props.onPress(); });
+    expect(mockDb.chekiWidgetGroups.create).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/settings/widget/7');
+  });
+
+  test('deletes a group only after confirmation', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockDb.chekiWidgetGroups.delete.mockResolvedValue(undefined);
+    await act(async () => { editorRenderer = create(<ChekiWidgetGroupEditorScreen />); });
+    const button = editorRenderer!.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '删除分组');
+    act(() => { button!.props.onPress(); });
+    expect(mockDb.chekiWidgetGroups.delete).not.toHaveBeenCalled();
+    const actions = alert.mock.calls[0][2]!;
+    await act(async () => { await actions.find((action) => action.text === '删除')!.onPress!(); });
+    expect(mockDb.chekiWidgetGroups.delete).toHaveBeenCalledWith(1);
+    alert.mockRestore();
+  });
+
   test('automatically protects the bottom of the widget settings list', async () => {
     await act(async () => {
       settingsRenderer = create(<WidgetSettingsScreen />);
@@ -475,7 +541,7 @@ describe('ChekiWidgetGroupEditorScreen', () => {
     });
 
     const groupRow = settingsRenderer!.root.findAllByType(TouchableOpacity).find(
-      (node) => node.props.accessibilityLabel === '编辑分组 1，精选',
+      (node) => node.props.accessibilityLabel === '编辑分组，精选',
     );
     expect(groupRow?.props.accessibilityRole).toBe('button');
     expect(groupRow?.findAllByType(AppIcon).map((node) => node.props.name))

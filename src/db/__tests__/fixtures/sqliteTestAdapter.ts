@@ -19,9 +19,11 @@ export function createAsyncSQLiteAdapter(db: Database.Database): SQLiteDatabase 
     runAsync: async (sql: string, params?: unknown[]) => {
       const normalized = normalizeParams(params);
       if (normalized.length > 0) {
-        return db.prepare(sql).run(...normalized);
+        const result = db.prepare(sql).run(...normalized);
+        return { ...result, lastInsertRowId: Number(result.lastInsertRowid) };
       }
-      return db.prepare(sql).run();
+      const result = db.prepare(sql).run();
+      return { ...result, lastInsertRowId: Number(result.lastInsertRowid) };
     },
     execAsync: async (sql: string) => {
       db.exec(sql);

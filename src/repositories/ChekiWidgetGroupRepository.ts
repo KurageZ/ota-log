@@ -1,3 +1,4 @@
+import { generateId } from '../utils/uuid';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { isChekiSpec, type ChekiSpec } from '../domain/chekiSpec';
 import {
@@ -16,12 +17,11 @@ import {
 import { toISODate } from '../utils/date';
 import { RepositoryChangeEmitter } from './RepositoryChangeEmitter';
 
-const SLOTS: ChekiWidgetSlot[] = [1, 2, 3, 4, 5, 6];
 const MAX_ITEMS = 48;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 type GroupRow = {
-  slot: number; name: string; source_type: 'manual' | 'filter' | null;
+  id: string; slot: number; name: string; source_type: 'manual' | 'filter' | null;
   favorite_only: number; date_preset: 'current_month' | 'current_year' | 'custom' | null;
   recent_days: number | null; recent_count: number | null;
   custom_start_date: string | null; custom_end_date: string | null;
@@ -150,7 +150,7 @@ export class ChekiWidgetGroupRepository {
   private async resolveGroup(slot: ChekiWidgetSlot, now: Date, notifyOnChange = true): Promise<ResolvedChekiWidgetGroup> {
     const row = await this.getGroup(slot);
     const source = await this.readSource(row);
-    if (!source) return { slot, name: row.name, sourceType: null, state: 'unconfigured', items: [], collectionFingerprint: null, rotationAnchorAt: null };
+    if (!source) return { id: row.id, slot, name: row.name, sourceType: null, state: 'unconfigured', items: [], collectionFingerprint: null, rotationAnchorAt: null };
     const items = await this.resolveItems(row, source, now);
     const fingerprint = JSON.stringify(items.map((item) => item.id));
     let anchor = row.rotation_anchor_at;
@@ -162,6 +162,7 @@ export class ChekiWidgetGroupRepository {
       if (notifyOnChange) this.changes.notify();
     }
     return {
+      id: row.id,
       slot,
       name: row.name,
       sourceType: source.type,
@@ -173,18 +174,19 @@ export class ChekiWidgetGroupRepository {
   }
 
   async resolveForWidget(now = new Date()): Promise<ResolvedChekiWidgetGroup[]> {
-    return Promise.all(SLOTS.map((slot) => this.resolveGroup(slot, now)));
+    const rows = await this.db.getAllAsync<{ slot: number }>('SELECT slot FROM cheki_widget_groups ORDER BY slot');
+    return Promise.all(rows.map(({ slot }) => this.resolveGroup(slot, now)));
   }
   async listSummaries(now = new Date()): Promise<ChekiWidgetGroupSummary[]> {
     const groups = await this.resolveForWidget(now);
-    return groups.map((group) => ({ slot: group.slot, name: group.name, sourceType: group.sourceType, displayCount: group.items.length }));
+    return groups.map((group) => ({ id: group.id, slot: group.slot, name: group.name, sourceType: group.sourceType, displayCount: group.items.length }));
   }
   async getEditorState(slot: ChekiWidgetSlot, now = new Date()): Promise<ChekiWidgetGroupEditorState> {
     this.assertSlot(slot);
     const row = await this.getGroup(slot);
     const source = await this.readSource(row);
     const resolvedItems = source ? await this.resolveItems(row, source, now) : [];
-    return { slot, name: row.name, source, resolvedItems };
+    return { id: row.id, slot, name: row.name, source, resolvedItems };
   }
 
   async listManualCandidates(): Promise<ChekiWidgetManualCandidate[]> {
@@ -265,6 +267,23 @@ export class ChekiWidgetGroupRepository {
         for (const spec of source.rules.specs) await this.db.runAsync('INSERT INTO cheki_widget_group_specs (slot, spec) VALUES (?, ?)', [slot, spec]);
       }
     });
+    this.changes.notify();
+  }
+
+  async create(): Promise<ChekiWidgetSlot> {
+    const now = new Date().toISOString();
+    const names = new Set((await this.db.getAllAsync<{ name: string }>('SELECT name FROM cheki_widget_groups')).map((row) => row.name));
+    let index = 1;
+    while (names.has(defaultChekiWidgetGroupName(index))) index++;
+    const result = await this.db.runAsync(
+      'INSERT INTO cheki_widget_groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      [generateId(), defaultChekiWidgetGroupName(index), now, now]);
+    this.changes.notify();
+    return result.lastInsertRowId;
+  }
+
+  async delete(slot: ChekiWidgetSlot): Promise<void> {
+    await this.db.runAsync('DELETE FROM cheki_widget_groups WHERE slot = ?', [slot]);
     this.changes.notify();
   }
 

@@ -1,6 +1,6 @@
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '../../../../src/components/AppIcon';
@@ -202,14 +202,18 @@ export default function ChekiWidgetGroupEditorScreen() {
     }
   };
 
-  const reset = () => Alert.alert('重置分组？', '将清除名称和内容来源。', [
+  const deleteGroup = () => Alert.alert('删除分组？', '已绑定此分组的桌面小组件将提示重新选择。', [
     { text: '取消', style: 'cancel' },
-    { text: '重置', style: 'destructive', onPress: async () => {
-      await db.chekiWidgetGroups.reset(slot);
-      setAllowNavigation(true);
-      disablePrevention();
-      clearChekiWidgetGroupDraft(slot);
-      router.back();
+    { text: '删除', style: 'destructive', onPress: async () => {
+      try {
+        await db.chekiWidgetGroups.delete(slot);
+        setAllowNavigation(true);
+        disablePrevention();
+        clearChekiWidgetGroupDraft(slot);
+        router.back();
+      } catch (error) {
+        Alert.alert('无法删除分组', error instanceof Error ? error.message : '请稍后再试');
+      }
     } },
   ]);
 
@@ -222,7 +226,7 @@ export default function ChekiWidgetGroupEditorScreen() {
   if (!isChekiWidgetSlot(slot)) return null;
   if (!draft) {
     return <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: colors.screen }}>
-      <Stack.Screen options={{ title: `分组 ${slot}` }} />
+      <Stack.Screen options={{ title: '编辑分组' }} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
         {loadError ? <>
           <AppIcon name="alert" size={28} color={colors.danger} />
@@ -327,7 +331,19 @@ export default function ChekiWidgetGroupEditorScreen() {
       : filterPreviewItems.length === 0 ? 'empty' : 'content';
 
   return <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: colors.screen }}>
-    <Stack.Screen options={{ title: `分组 ${slot}` }} />
+    <Stack.Screen options={{
+      title: '编辑分组',
+      headerLeft: Platform.OS === 'ios' ? undefined : () => (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="取消" accessibilityState={{ disabled: saving }} disabled={saving} onPress={leave} style={{ minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: saving ? 0.5 : 1 }}>
+          <Text style={{ color: colors.accent, fontSize: 16 }}>取消</Text>
+        </TouchableOpacity>
+      ),
+      headerRight: Platform.OS === 'ios' ? undefined : () => (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="保存" accessibilityState={{ disabled: saving }} disabled={saving} onPress={() => void save()} style={{ minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: saving ? 0.5 : 1 }}>
+          <Text style={{ color: colors.accent, fontSize: 16, fontWeight: '700' }}>{saving ? '保存中' : '保存'}</Text>
+        </TouchableOpacity>
+      ),
+    }} />
     <NativeTextToolbar
       left={{ label: '取消', onPress: leave, disabled: saving }}
       right={{ label: saving ? '保存中' : '保存', onPress: () => void save(), disabled: saving, variant: 'done' }}
@@ -382,7 +398,7 @@ export default function ChekiWidgetGroupEditorScreen() {
           </View>
         </View> : null}
       </View>}
-      footer={<TouchableOpacity accessibilityRole="button" accessibilityLabel="重置分组" onPress={reset} style={{ minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.danger, textAlign: 'center', fontWeight: '700' }}>重置分组</Text></TouchableOpacity>}
+      footer={<TouchableOpacity accessibilityRole="button" accessibilityLabel="删除分组" onPress={deleteGroup} style={{ minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.danger, textAlign: 'center', fontWeight: '700' }}>删除分组</Text></TouchableOpacity>}
     />
 
     <FilterSheet

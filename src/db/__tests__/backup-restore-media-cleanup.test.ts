@@ -13,7 +13,7 @@ const DOC_URI = 'file:///documents/';
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 jest.mock('expo-crypto', () => ({
-  randomUUID: () => '20000000-0000-4000-8000-000000000001',
+  randomUUID: () => require('node:crypto').randomUUID(),
 }));
 
 jest.mock('expo-file-system', () => {

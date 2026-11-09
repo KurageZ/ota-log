@@ -1,0 +1,4 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/cheki_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/cheki_widget_background" android:padding="8dp">
+ <ImageView android:id="@+id/cheki_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="拍立得回忆" />
+ <TextView android:id="@+id/cheki_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="请打开 App 创建分组" android:textSize="14sp" android:textColor="#6F675D" />
+</FrameLayout>

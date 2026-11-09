@@ -1,6 +1,6 @@
 import { CHEKI_SPEC_CHECK_SQL } from './chekiV2Schema';
 
-export const CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS = [
+export const LEGACY_CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS cheki_widget_groups (
     slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6),
     name TEXT NOT NULL COLLATE NOCASE,
@@ -47,3 +47,10 @@ export const CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_cheki_widget_group_event ON cheki_widget_group_events (event_id, slot)',
   'CREATE INDEX IF NOT EXISTS idx_cheki_widget_group_spec ON cheki_widget_group_specs (spec, slot)',
 ] as const;
+
+export const CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS = LEGACY_CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS.map(
+  (statement) => statement.replace(
+    'slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6)',
+    'slot INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE',
+  ),
+);

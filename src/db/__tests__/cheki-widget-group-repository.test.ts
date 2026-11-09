@@ -1,3 +1,4 @@
+import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS, LEGACY_CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from '../chekiWidgetGroupSchema';
 import Database from 'better-sqlite3';
 import { createEmptyChekiWidgetFilterRules } from '../../utils/chekiWidgetGroupPresentation';
 import { CURRENT_VERSION, runMigrations } from '../migrations';
@@ -19,6 +20,52 @@ async function setup() {
 }
 
 describe('ChekiWidgetGroupRepository', () => {
+  test('creates more than six groups, keeps UUIDs across renaming, and cascades deletion without reusing bindings', async () => {
+    const { raw, repository } = await setup();
+    const slot = await repository.create();
+    expect(slot).toBeGreaterThan(6);
+    const before = await repository.getEditorState(slot);
+    expect(before.id).toMatch(/^[0-9a-f-]{36}$/);
+    await repository.save(slot, { name: '新分组', source: { type: 'manual', itemIds: ['item-1'] } });
+    expect((await repository.getEditorState(slot)).id).toBe(before.id);
+    await repository.delete(slot);
+    expect(raw.prepare('SELECT * FROM cheki_widget_group_manual_items WHERE slot = ?').all(slot)).toEqual([]);
+    const next = await repository.create();
+    expect(next).toBeGreaterThan(slot);
+    expect((await repository.getEditorState(next)).id).not.toBe(before.id);
+  });
+
+  test('v27 rebuild preserves every group field and child relation while adding stable UUIDs', async () => {
+    const { raw, db, repository } = await setup();
+    await repository.save(1, { name: '手动迁移', source: { type: 'manual', itemIds: ['item-2', 'item-1'] } });
+    await repository.save(2, { name: '筛选迁移', source: { type: 'filter', rules: {
+      ...createEmptyChekiWidgetFilterRules(), artistIds: ['artist-1'], eventIds: ['event-1'], specs: ['square'],
+      recentCount: 1, date: { preset: 'recent_days', days: 30 },
+    } } }, new Date('2026-08-25T00:00:00Z'));
+    raw.pragma('foreign_keys = OFF');
+    raw.exec(LEGACY_CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS[0].replace('cheki_widget_groups', 'legacy_groups'));
+    const columns = raw.prepare('PRAGMA table_info(legacy_groups)').all().map((row: any) => row.name).join(', ');
+    raw.exec(`INSERT INTO legacy_groups (${columns}) SELECT ${columns} FROM cheki_widget_groups`);
+    raw.exec('DROP TABLE cheki_widget_groups; ALTER TABLE legacy_groups RENAME TO cheki_widget_groups');
+    raw.exec(CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS[1]);
+    raw.pragma('foreign_keys = ON');
+    raw.pragma('user_version = 27');
+    const before = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all();
+    await runMigrations(db);
+    const after = raw.prepare('SELECT * FROM cheki_widget_groups ORDER BY slot').all() as Array<Record<string, unknown>>;
+    expect(after.map(({ id, ...row }) => { expect(id).toEqual(expect.any(String)); return row; })).toEqual(before);
+    expect((await repository.getEditorState(1)).source).toEqual({ type: 'manual', itemIds: ['item-2', 'item-1'] });
+    expect((await repository.getEditorState(2)).source).toEqual({ type: 'filter', rules: {
+      ...createEmptyChekiWidgetFilterRules(), artistIds: ['artist-1'], eventIds: ['event-1'], specs: ['square'],
+      recentCount: 1, date: { preset: 'recent_days', days: 30 },
+    } });
+    expect(raw.pragma('foreign_key_check')).toEqual([]);
+    const ids = after.map((row) => row.id);
+    await runMigrations(db);
+    expect(raw.prepare('SELECT id FROM cheki_widget_groups ORDER BY slot').all().map((row: any) => row.id)).toEqual(ids);
+    expect(await repository.create()).toBeGreaterThan(6);
+  });
+
   test('fresh migration creates six unconfigured slots', async () => {
     const { db } = await setup();
     expect(await db.getAllAsync('SELECT slot FROM cheki_widget_groups ORDER BY slot')).toHaveLength(6);

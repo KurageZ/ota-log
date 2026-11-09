@@ -855,7 +855,7 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
       for (const entry of cheki_item_tags) {
         await db.rawDb.runAsync('INSERT INTO cheki_item_tags (tag_id, item_id) VALUES (?, ?)', [entry.tag_id, entry.item_id]);
       }
-      const restoredGroups = cheki_widget_groups.length > 0
+      const restoredGroups: Row[] = data.cheki_widget_groups !== undefined
         ? cheki_widget_groups
         : Array.from({ length: 6 }, (_, index) => ({
             slot: index + 1,
@@ -875,11 +875,11 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
       for (const group of restoredGroups) {
         await db.rawDb.runAsync(
           `INSERT INTO cheki_widget_groups
-            (slot, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date, rotation_anchor_at, collection_fingerprint, created_at, updated_at, recent_days, recent_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slot, name, source_type, favorite_only, date_preset, custom_start_date, custom_end_date, rotation_anchor_at, collection_fingerprint, created_at, updated_at, recent_days, recent_count, id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [Number(group.slot), String(group.name), group.source_type ?? null, Number(group.favorite_only ?? 0), group.date_preset ?? null,
             group.custom_start_date ?? null, group.custom_end_date ?? null, group.rotation_anchor_at ?? null, group.collection_fingerprint ?? null,
-            String(group.created_at), String(group.updated_at), group.recent_days ?? null, group.recent_count ?? null],
+            String(group.created_at), String(group.updated_at), group.recent_days ?? null, group.recent_count ?? null, group.id ?? generateId()],
         );
       }
       for (const item of cheki_widget_group_manual_items) {
