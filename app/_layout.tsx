@@ -60,8 +60,15 @@ function RootNavigator() {
       screenLayout={({ route, children }) => route.name === '(tabs)'
         ? <>{children}</>
         : <ScreenContent>{children}</ScreenContent>}
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.header },
+      screenOptions={({ route }) => ({
+        // Hero 和 WebView 保留各自的顶部布局。
+        ...(Platform.OS === 'ios' && !['artists/[id]/index', 'weibo'].includes(route.name)
+          ? {
+              headerTransparent: true,
+              headerStyle: { backgroundColor: 'transparent' },
+              scrollEdgeEffects: { top: 'soft' as const },
+            }
+          : { headerStyle: { backgroundColor: colors.header } }),
         headerShadowVisible: false,
         headerTitleAlign: 'center',
         headerBackButtonDisplayMode: 'minimal',
@@ -70,7 +77,7 @@ function RootNavigator() {
         contentStyle: { backgroundColor: colors.screen },
         statusBarStyle: isDark ? 'light' : 'dark',
         statusBarAnimation: 'fade',
-      }}
+      })}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: '首页' }} />
       <Stack.Screen name="about" options={{ title: '关于' }} />

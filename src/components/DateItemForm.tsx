@@ -457,6 +457,7 @@ export const DateItemForm = forwardRef<DateItemFormHandle, {
 
   return (
     <KeyboardAwareScrollView
+      contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: colors.screen }}
       contentContainerStyle={{ padding: 16, paddingBottom: Platform.OS === 'android' ? 200 : 40 }}
       showsVerticalScrollIndicator={false}

@@ -753,6 +753,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm(
 
   return (
     <KeyboardAwareScrollView
+      contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1 }}
       contentContainerStyle={{ padding: 16, paddingBottom: Platform.OS === 'android' ? 200 : 40 }}
       showsVerticalScrollIndicator={false}

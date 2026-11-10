@@ -205,7 +205,7 @@ export default function ChekiRecordDetailScreen() {
         <Stack.Screen
           options={{
             title: '拍立得记录',
-            headerStyle: { backgroundColor: colors.screen },
+            headerStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.screen },
             headerShadowVisible: false,
           }}
         />
@@ -223,7 +223,7 @@ export default function ChekiRecordDetailScreen() {
         <Stack.Screen
           options={{
             title: '拍立得记录',
-            headerStyle: { backgroundColor: colors.screen },
+            headerStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.screen },
             headerShadowVisible: false,
           }}
         />
@@ -250,7 +250,7 @@ export default function ChekiRecordDetailScreen() {
       <Stack.Screen
         options={{
           title: '拍立得记录',
-          headerStyle: { backgroundColor: colors.screen },
+          headerStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.screen },
           headerShadowVisible: false,
           headerRight: Platform.OS === 'ios' ? undefined : () => (
             <TouchableOpacity

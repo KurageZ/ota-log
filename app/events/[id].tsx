@@ -1087,7 +1087,7 @@ export function EventDetailScreen({
         options={{
           title: '',
           headerTitleAlign: 'center',
-          headerStyle: { backgroundColor: bg },
+          headerStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : bg },
           headerShadowVisible: false,
           headerTintColor: colors.accent,
           headerRight: Platform.OS === 'ios' ? undefined : () => (

@@ -529,6 +529,7 @@ export default function ArtistTypeConversionScreen() {
         </View>
       ) : (
         <SectionList
+          contentInsetAdjustmentBehavior="automatic"
           sections={sections}
           keyExtractor={(group) => group.id}
           keyboardShouldPersistTaps="handled"

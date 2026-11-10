@@ -24,6 +24,8 @@ export default function CalendarLayout() {
           isIOS
             ? {
                 title: '日历',
+                headerTransparent: true,
+                scrollEdgeEffects: { top: 'soft' },
                 headerShadowVisible: false,
               }
             : {

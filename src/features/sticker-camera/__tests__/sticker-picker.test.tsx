@@ -26,7 +26,7 @@ describe('StickerPicker', () => {
     jest.useRealTimers();
   });
 
-  test('uses the embedded picker header inside the full-screen camera route', async () => {
+  test('uses the same native picker page as widget selection with a nine-photo limit', async () => {
     await act(async () => {
       renderer = create(
         <StickerPicker initialSelection={[]} onCancel={jest.fn()} onConfirm={jest.fn()} />,
@@ -35,7 +35,9 @@ describe('StickerPicker', () => {
 
     const picker = renderer!.root.findByType('ChekiPickerScreen' as never);
 
-    expect(picker.props.presentation).toBe('embedded');
+    expect(picker.props.presentation).toBeUndefined();
+    expect(picker.props.maxSelection).toBe(9);
+    expect(picker.props.minSelection).toBe(1);
     expect(picker.props.showSelectionSummary).not.toBe(false);
     expect(picker.props.showSelectAll).toBe(true);
   });

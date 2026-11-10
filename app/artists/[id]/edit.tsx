@@ -545,7 +545,7 @@ export default function EditArtistScreen() {
         options={{
           title: '编辑艺人',
           headerTitleAlign: 'center',
-          headerStyle: { backgroundColor: colors.header },
+          headerStyle: { backgroundColor: Platform.OS === 'ios' ? 'transparent' : colors.header },
           headerShadowVisible: false,
           headerTitleStyle: { color: colors.heading, fontWeight: '700' },
           headerLeft: Platform.OS === 'ios' ? undefined : () => (

@@ -69,7 +69,6 @@ export function StickerPicker({
       initialSelectedIds={initialSelection.map(({ id }) => id)}
       maxSelection={MAX_STICKERS}
       minSelection={1}
-      presentation="embedded"
       showSelectAll
       onCancel={onCancel}
       onConfirm={confirm}

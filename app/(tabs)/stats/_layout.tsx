@@ -24,6 +24,8 @@ export default function StatsLayout() {
           isIOS
             ? {
                 title: '统计',
+                headerTransparent: true,
+                scrollEdgeEffects: { top: 'soft' },
                 headerLargeTitle: true,
                 headerLargeTitleShadowVisible: false,
                 headerShadowVisible: false,

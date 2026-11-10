@@ -648,6 +648,7 @@ export default function WeiboFollowingScreen() {
       }} />
       <NativeTextToolbar right={headerAction} />
       <FlatList
+        contentInsetAdjustmentBehavior="automatic"
         data={showingResults ? visibleUsers : []}
         keyExtractor={(item) => item.id}
         renderItem={renderUser}

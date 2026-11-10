@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RefreshControl,
+  Platform,
   SectionList,
   Text,
   TouchableOpacity,
@@ -8,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import type { SearchBarCommands } from 'react-native-screens';
 import { useDB } from '../../src/context/DBContext';
 import type { Artist, Event, EventStatus } from '../../src/types/models';
 import { EventCard } from '../../src/components/EventCard';
@@ -25,7 +27,7 @@ import {
   type FilterSection,
 } from '../../src/components/FilterSheet';
 import { FilteredEmptyState } from '../../src/components/FilteredEmptyState';
-import { AppIcon } from '../../src/components/AppIcon';
+import { AppIcon, getAppIconSFSymbol } from '../../src/components/AppIcon';
 import { NativeAddToolbar } from '../../src/components/native-add-toolbar';
 import { ReadingContainer } from '../../src/components/adaptive/AppContainers';
 import type { EventFilter } from '../../src/repositories/EventRepository';
@@ -51,7 +53,6 @@ import {
 } from '../../src/components/adaptive/MasterDetailLayout';
 import { EventDetailScreen } from './[id]';
 
-const IS_IOS = process.env.EXPO_OS === 'ios';
 const SCORE_OPTIONS = [5, 4, 3, 2, 1];
 
 let sessionFilters = cloneEventListFilters(EMPTY_EVENT_LIST_FILTERS);
@@ -76,6 +77,7 @@ function toRepositoryFilter(keyword: string, filters: EventListFilters): EventFi
 }
 
 export default function EventsIndexScreen() {
+  const isIOS = Platform.OS === 'ios';
   const db = useDB();
   const router = useRouter();
   const params = useLocalSearchParams() as EventFilterRouteParams;
@@ -94,6 +96,8 @@ export default function EventsIndexScreen() {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [detailWidth, setDetailWidth] = useState<number | undefined>();
   const { isWide } = useWindowMode();
+  const nativeSearch = isIOS && !isWide;
+  const searchBarRef = useRef<SearchBarCommands | null>(null);
   const consumedDeepLinkRef = useRef<string | null>(null);
   const loadRequestIdRef = useRef(0);
   const debouncedKeyword = useDebouncedValue(keyword, 250);
@@ -107,6 +111,15 @@ export default function EventsIndexScreen() {
     sessionFilters = cloneEventListFilters(next);
     setFiltersState(next);
   }, []);
+
+  useEffect(() => {
+    if (nativeSearch) searchBarRef.current?.setText(keyword);
+  }, [keyword, nativeSearch]);
+
+  const openFilter = () => {
+    setDraftFilters(cloneEventListFilters(filters));
+    setFilterVisible(true);
+  };
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -350,13 +363,15 @@ export default function EventsIndexScreen() {
       <Stack.Screen
         options={{
           title: '所有活动',
+          headerTransparent: nativeSearch,
+          scrollEdgeEffects: nativeSearch ? { top: 'soft' } : undefined,
           headerShown: !isWide,
           headerTitleAlign: 'center',
-          headerStyle: { backgroundColor: colors.header },
+          headerStyle: { backgroundColor: nativeSearch ? 'transparent' : colors.header },
           headerShadowVisible: false,
           headerTintColor: colors.accent,
           headerTitleStyle: { color: colors.heading, fontWeight: '700' },
-          headerRight: IS_IOS || isWide ? undefined : () => (
+          headerRight: isIOS || isWide ? undefined : () => (
             <TouchableOpacity
               onPress={() => router.push('/events/compose')}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -369,6 +384,22 @@ export default function EventsIndexScreen() {
           ),
         }}
       />
+      {nativeSearch ? <Stack.SearchBar
+        ref={searchBarRef}
+        placement="stacked"
+        allowToolbarIntegration={false}
+        placeholder="搜索活动、艺人、场次或内容"
+        cancelButtonText="取消"
+        autoCapitalize="none"
+        hideWhenScrolling
+        hideNavigationBar={false}
+        obscureBackground={false}
+        onFocus={() => searchBarRef.current?.setText(keyword)}
+        onChangeText={(event) => setKeyword(event.nativeEvent.text)}
+        onCancelButtonPress={() => setKeyword('')}
+        tintColor={colors.accent}
+        textColor={colors.text}
+      /> : null}
       <SafeAreaView edges={SCROLL_SCREEN_SAFE_AREA_EDGES} style={{ flex: 1, backgroundColor: colors.screen }}>
         <View style={{ flex: 1, flexDirection: isWide ? 'row' : 'column' }}>
         <ReadingContainer
@@ -388,15 +419,12 @@ export default function EventsIndexScreen() {
               colors={colors}
             />
           ) : null}
-          <View style={{ paddingTop: 12, paddingHorizontal: isWide ? 16 : 0 }}>
+          {!nativeSearch ? <View style={{ paddingTop: 12, paddingHorizontal: isWide ? 16 : 0 }}>
             <SearchFilterBar
               keyword={keyword}
               onKeywordChange={setKeyword}
               placeholder="搜索活动、艺人、场次或内容"
-              onOpenFilter={() => {
-                setDraftFilters(cloneEventListFilters(filters));
-                setFilterVisible(true);
-              }}
+              onOpenFilter={openFilter}
               showActiveFilters={false}
               activeCount={activeFilterCount}
               isDark={isDark}
@@ -406,7 +434,7 @@ export default function EventsIndexScreen() {
                 共 {events.length} 场活动
               </Text>
             ) : null}
-          </View>
+          </View> : null}
 
           <SectionList
             style={{ flex: 1 }}
@@ -417,6 +445,9 @@ export default function EventsIndexScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            ListHeaderComponent={nativeSearch && events.length > 0 ? (
+              <Text style={{ marginBottom: 8, fontSize: 12.5, color: colors.textSecondary }}>共 {events.length} 场活动</Text>
+            ) : undefined}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
             renderSectionHeader={({ section }) => (
               <EventSectionHeader title={section.title} count={section.data.length} colors={colors} />
@@ -508,7 +539,16 @@ export default function EventsIndexScreen() {
           }}
         />
       </SafeAreaView>
-      {IS_IOS && !isWide ? <NativeAddToolbar accessibilityLabel="新建活动" onPress={() => router.push('/events/compose')} /> : null}
+      {isIOS && !isWide ? <NativeAddToolbar accessibilityLabel="新建活动" onPress={() => router.push('/events/compose')}
+        leading={<Stack.Toolbar.Button
+          accessibilityLabel={activeFilterCount ? `筛选，已启用 ${activeFilterCount} 项条件` : '筛选'}
+          icon={getAppIconSFSymbol('filter')}
+          tintColor={activeFilterCount ? colors.accent : colors.textSecondary}
+          onPress={openFilter}
+        >
+          {activeFilterCount > 0 ? <Stack.Toolbar.Badge>{String(activeFilterCount)}</Stack.Toolbar.Badge> : null}
+        </Stack.Toolbar.Button>}
+      /> : null}
     </>
   );
 }

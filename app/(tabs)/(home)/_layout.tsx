@@ -24,6 +24,8 @@ export default function HomeLayout() {
           isIOS
             ? {
                 title: '首页',
+                headerTransparent: true,
+                scrollEdgeEffects: { top: 'soft' },
                 headerLargeTitle: true,
                 headerLargeTitleShadowVisible: false,
                 headerShadowVisible: false,

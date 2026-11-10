@@ -74,7 +74,7 @@ describe('artist filter draft', () => {
   const ids = () => renderer.root.findByType(FlatList).props.data.map((artist: { id: string }) => artist.id);
 
   beforeEach(async () => {
-    jest.replaceProperty(Platform, 'OS', 'ios');
+    jest.replaceProperty(Platform, 'OS', 'android');
     jest.spyOn(Platform, 'Version', 'get').mockReturnValue('25.0');
     jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(false);
     mockSessionDb = { ...mockDb };
@@ -82,18 +82,19 @@ describe('artist filter draft', () => {
   });
   afterEach(() => { act(() => renderer.unmount()); jest.restoreAllMocks(); });
 
-  test('toolbar is opaque and the list starts below it with a soft edge', () => {
+  test('Android keeps the content search and list spacing', () => {
     const toolbar = renderer.root.findByProps({ testID: 'artist-filter-toolbar' });
     expect(toolbar.props.style.backgroundColor).toBe('#000');
-    expect(renderer.root.findAllByProps({ testID: 'artist-filter-edge' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ testID: 'artist-filter-edge' })).toHaveLength(0);
     expect(renderer.root.findByType(FlatList).props.style).toBeUndefined();
     expect(renderer.root.findByType(FlatList).props.contentContainerStyle.paddingTop).toBe(12);
     expect(search().inputAppearance).toBe('outlined');
   });
 
-  test('iOS 26 uses stacked native search while retaining native actions', async () => {
+  test.each(['18.0', '26.0'])('iOS %s uses stacked native search with system spacing and native actions', async (version) => {
     act(() => renderer.unmount());
-    jest.spyOn(Platform, 'Version', 'get').mockReturnValue('26.0');
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
     await act(async () => { renderer = create(<ArtistsScreen />); });
     expect(renderer.root.findAllByType(SearchFilterBar)).toHaveLength(0);
     const nativeSearch = () => renderer.root.findByType(Stack.SearchBar).props;
@@ -107,7 +108,7 @@ describe('artist filter draft', () => {
     const toolbar = renderer.root.findByProps({ testID: 'artist-filter-toolbar' });
     expect(toolbar.props.style.position).toBeUndefined();
     const list = renderer.root.findByType(FlatList);
-    expect(list.props.contentContainerStyle.paddingTop).toBe(8);
+    expect(list.props.contentContainerStyle.paddingTop).toBe(0);
     expect(list.props.contentInsetAdjustmentBehavior).toBe('automatic');
     expect(list.findAllByType(SearchFilterBar)).toHaveLength(0);
     expect(list.findAllByProps({ testID: 'artist-filter-toolbar' }).length).toBeGreaterThan(0);
@@ -138,13 +139,6 @@ describe('artist filter draft', () => {
     act(() => nativeSearch().onChangeText({ nativeEvent: { text: '团体' } }));
     act(() => nativeSearch().onCancelButtonPress());
     expect(ids()).toEqual(['person', 'group']);
-  });
-
-  test('reduced transparency removes the translucent edge', async () => {
-    act(() => renderer.unmount());
-    jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(true);
-    await act(async () => { renderer = create(<ArtistsScreen />); });
-    expect(renderer.root.findAllByProps({ testID: 'artist-filter-edge' })).toHaveLength(0);
   });
 
   test('quick filters open directly and reset only their own condition', () => {

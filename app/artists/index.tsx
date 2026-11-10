@@ -112,7 +112,7 @@ export default function ArtistsScreen() {
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null);
   const [detailWidth, setDetailWidth] = useState<number | undefined>();
   const { isWide } = useWindowMode();
-  const compactToolbar = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26 && !isWide;
+  const compactToolbar = Platform.OS === 'ios' && !isWide;
   const searchBarRef = useRef<SearchBarCommands | null>(null);
   useEffect(() => {
     if (compactToolbar) searchBarRef.current?.setText(searchQuery);
@@ -462,7 +462,7 @@ export default function ArtistsScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: compactToolbar ? 8 : 12, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: compactToolbar ? 0 : 12, paddingBottom: 32 }}
           ListHeaderComponent={<>
           {compactToolbar ? filterToolbar : null}
           {showTypeNotice && artists.some((artist) => artist.artist_type == null) ? (

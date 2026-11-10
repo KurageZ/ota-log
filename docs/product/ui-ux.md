@@ -439,6 +439,10 @@ Section 是页面级分组。Section 标题放在卡片外，左侧使用 3x16 a
 
 ## Platform Tab Bars
 
+iOS 普通页面的导航栏对齐电子切册：使用透明原生导航栏、关闭分界线，iOS 26+ 顶部滚动边缘使用 `soft`；滚动内容通过自动 inset 避让导航栏。各页已有的大标题设置保持独立。艺人详情的 Hero 与吸顶布局、微博 WebView 保留专门处理。
+
+页面级原生下拉搜索用于电子切册、所有活动和艺人管理；其他页面、表单和弹层内的搜索保留原有位置。活动和艺人管理在宽屏主从布局中保留左栏内容区搜索。
+
 入口：`app/(tabs)/_layout.tsx`。平台实现分别位于 `src/navigation/app-tab-navigator.ios.tsx` 和 `src/navigation/app-tab-navigator.tsx`。
 
 两端均保持 5 个可见 tab，顺序固定为首页、日历、切册、统计、我的。

@@ -24,6 +24,8 @@ export default function ProfileLayout() {
           isIOS
             ? {
                 title: '我的',
+                headerTransparent: true,
+                scrollEdgeEffects: { top: 'soft' },
                 headerLargeTitle: true,
                 headerLargeTitleShadowVisible: false,
                 headerShadowVisible: false,
