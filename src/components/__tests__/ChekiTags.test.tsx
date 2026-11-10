@@ -107,14 +107,24 @@ describe('cheki tag flows', () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
     act(() => button('添加拍立得').props.onPress());
     expect(button('添加所选 0 张')).toBeDefined();
-    expect(tree.root.findByType(FlatList).props.data).toHaveLength(2);
+    expect(tree.root.findByType(FlatList).props.data.map((row: { id: string }) => row.id)).toEqual(['photo']);
     expect(tree.root.findByType(FlatList).props.numColumns).toBe(4);
     const thumbnail = tree.root.findByType(ChekiGridThumbnail);
     expect(thumbnail.props.variant).toBe('original');
     expect(thumbnail.props.height).toBe(thumbnail.props.width);
-    act(() => tree.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityRole === 'checkbox')!.props.onPress());
+    act(() => button('全选当前列表').props.onPress());
     await act(async () => { await button('添加所选 1 张').props.onPress(); });
     expect(mockDb.chekiTags.changeItems).toHaveBeenLastCalledWith(['photo'], ['tag'], 'add');
+  });
+  test('adding excludes existing members and imageless items and shows an empty state', async () => {
+    mockDb.chekiTags.entries.mockResolvedValueOnce([{ tag_id: 'tag', item_id: 'photo' }]);
+    await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
+    act(() => button('标签操作').props.onPress());
+    act(() => button('添加拍立得').props.onPress());
+    expect(tree.root.findByType(FlatList).props.data).toEqual([]);
+    expect(tree.root.findAllByType(Text).some((node) => node.props.children === '没有可添加的拍立得')).toBe(true);
+    expect(button('全选当前列表').props.disabled).toBe(true);
+    expect(button('添加所选 0 张').props.disabled).toBe(true);
   });
   test('detail uses a responsive album with imageless tiles and preserves selection across resizing', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });

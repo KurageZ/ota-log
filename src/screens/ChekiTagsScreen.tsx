@@ -87,7 +87,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   }) : mode === 'batch' && recordMode === '1' ? records.map((record) => ({
     id: record.id, title: artistNames[record.artist_id ?? ''] ?? '未关联艺人', subtitle: `${record.date ?? '日期未填写'} · ${record.quantity} 张`,
     previews: record.items.flatMap((item) => item.images.length ? [item.images[0].photo_uri] : []).slice(0, 4), ids: record.items.map((item) => item.id), item: null,
-  })) : items.filter((item) => (mode !== 'batch' || item.images.length > 0) && (mode !== 'detail' || (adding ? !members.has(item.id) : members.has(item.id)))).map((item) => ({
+  })) : items.filter((item) => ((mode !== 'batch' && !adding) || item.images.length > 0) && (mode !== 'detail' || (adding ? !members.has(item.id) : members.has(item.id)))).map((item) => ({
     id: item.id, title: artistNames[item.record.artist_id ?? ''] ?? '未关联艺人', subtitle: `${item.record.date ?? '日期未填写'} · ${item.images.length ? '有图片' : '无图片'}`,
     previews: item.images.slice(0, 1).map((image) => image.photo_uri), ids: [item.id], item,
   }));
