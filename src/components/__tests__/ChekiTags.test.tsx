@@ -51,7 +51,7 @@ jest.mock('../ChekiViewerModal', () => ({ ChekiViewerModal: () => null }));
 
 describe('cheki tag flows', () => {
   let tree: ReactTestRenderer;
-  afterEach(() => { if (tree) act(() => tree.unmount()); });
+  afterEach(() => { if (tree) act(() => tree.unmount()); mockContentWidth = 390; });
   const button = (label: string) => tree.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === label)!;
   test('list counts imageless items and opens the tag', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="list" />); });
@@ -108,6 +108,13 @@ describe('cheki tag flows', () => {
     act(() => button('添加拍立得').props.onPress());
     expect(button('添加所选 0 张')).toBeDefined();
     expect(tree.root.findByType(FlatList).props.data).toHaveLength(2);
+    expect(tree.root.findByType(FlatList).props.numColumns).toBe(4);
+    const thumbnail = tree.root.findByType(ChekiGridThumbnail);
+    expect(thumbnail.props.variant).toBe('original');
+    expect(thumbnail.props.height).toBe(thumbnail.props.width);
+    act(() => tree.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityRole === 'checkbox')!.props.onPress());
+    await act(async () => { await button('添加所选 1 张').props.onPress(); });
+    expect(mockDb.chekiTags.changeItems).toHaveBeenLastCalledWith(['photo'], ['tag'], 'add');
   });
   test('detail uses a responsive album with imageless tiles and preserves selection across resizing', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
@@ -117,12 +124,17 @@ describe('cheki tag flows', () => {
     expect(tree.root.findAllByType(Text).some((node) => node.props.children === '未添加图片')).toBe(true);
     act(() => button('标签操作').props.onPress());
     act(() => button('多选移出').props.onPress());
+    expect(list().props.numColumns).toBe(4);
+    expect(tree.root.findByType(ChekiGridThumbnail).props.variant).toBe('original');
+    expect(tree.root.findByType(ChekiGridThumbnail).props.height).toBe(tree.root.findByType(ChekiGridThumbnail).props.width);
     act(() => tree.root.findAllByType(TouchableOpacity).find((node) => node.props.onLongPress)!.props.onPress());
     mockContentWidth = 800;
     act(() => tree.update(<ChekiTagsScreen mode="detail" />));
-    expect(list().props.numColumns).toBe(4);
+    expect(list().props.numColumns).toBe(5);
     expect(button('移出所选 1 张')).toBeDefined();
-    mockContentWidth = 390;
+    act(() => button('取消选择').props.onPress());
+    expect(list().props.numColumns).toBe(4);
+    expect(tree.root.findByType(ChekiGridThumbnail).props.variant).toBe('portrait');
   });
   test('search narrows tags and offers creation alongside partial matches', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="list" />); });

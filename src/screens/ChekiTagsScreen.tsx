@@ -8,7 +8,7 @@ import { useDB } from '../context/DBContext';
 import { useAppTheme } from '../theme/appTheme';
 import { getAdaptiveContentWidth, ReadingContainer } from '../components/adaptive/AppContainers';
 import { useWindowMode } from '../utils/windowMode';
-import { ChekiGridThumbnail, CHEKI_GRID_GAP, useChekiAlbumGridLayout } from '../components/ChekiAlbumThumbnail';
+import { ChekiGridThumbnail, CHEKI_GRID_GAP, CHEKI_SQUARE_GRID_GAP, CHEKI_SQUARE_CARD_RADIUS, useChekiAlbumGridLayout } from '../components/ChekiAlbumThumbnail';
 import { TagCard } from '../components/TagCard';
 import { AppIcon } from '../components/AppIcon';
 import { NativeTextToolbar } from '../components/native-text-toolbar';
@@ -31,10 +31,8 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const window = useWindowMode();
   const { height } = useWindowDimensions();
   const albumWidth = getAdaptiveContentWidth(window.width, window.mode, 'reading');
-  const grid = useChekiAlbumGridLayout({ density: 'large', availableWidth: albumWidth, availableHeight: height, displayMode: 'portrait' });
   const tagColumns = Math.max(2, Math.floor((albumWidth + 12) / 160));
   const tagCardWidth = (albumWidth - (tagColumns - 1) * 12) / tagColumns;
-  const columns = mode === 'list' ? tagColumns : mode === 'detail' ? grid.columns : 1;
   const [tags, setTags] = useState<ChekiTag[]>([]);
   const [entries, setEntries] = useState<ChekiTagEntry[]>([]);
   const [records, setRecords] = useState<ChekiRecordWithItems[]>([]);
@@ -54,6 +52,9 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const [editing, setEditing] = useState(false);
   const [actionsVisible, setActionsVisible] = useState(false);
   const [query, setQuery] = useState('');
+  const isPickingItems = (mode === 'detail' && (adding || selecting)) || (mode === 'batch' && recordMode !== '1');
+  const grid = useChekiAlbumGridLayout({ density: isPickingItems ? 'medium' : 'large', availableWidth: albumWidth, availableHeight: height, displayMode: isPickingItems ? 'original' : 'portrait' });
+  const columns = mode === 'list' ? tagColumns : mode === 'detail' || isPickingItems ? grid.columns : 1;
   const load = useCallback(async () => {
     setLoading(true); setLoadError(null);
     try {
@@ -160,7 +161,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
     {mode === 'list' && Platform.OS === 'ios' && !busy ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={openCreate} /> : null}
     {mode === 'detail' ? <NativeTextToolbar right={detailHeaderAction} /> : null}
     <FlatList<(typeof rows)[number]> key={columns} numColumns={columns}
-      columnWrapperStyle={columns > 1 ? { width: albumWidth, alignSelf: 'center', gap: mode === 'list' ? 12 : CHEKI_GRID_GAP } : undefined}
+      columnWrapperStyle={columns > 1 ? { width: albumWidth, alignSelf: 'center', gap: mode === 'list' ? 12 : isPickingItems ? CHEKI_SQUARE_GRID_GAP : CHEKI_GRID_GAP } : undefined}
       contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.screen }}
       contentContainerStyle={{ paddingVertical: 20, paddingBottom: 48 }} data={loading || loadError ? [] : rows} keyExtractor={(row) => row.id}
       ListHeaderComponent={<ReadingContainer style={{ gap: 12, marginBottom: 16 }}>
@@ -206,32 +207,38 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
           <TagCard kind="cheki" name={row.title} count={row.ids.length}
             previews={row.previews} width={tagCardWidth} disabled={busy} onPress={() => open(row)} />
         </View>
-      ) : mode === 'detail' ? (
+      ) : mode === 'detail' || isPickingItems ? (
         <TouchableOpacity
-          accessibilityRole={adding || selecting ? 'checkbox' : 'button'}
+          accessibilityRole={isPickingItems ? 'checkbox' : 'button'}
           accessibilityLabel={`${row.title}，${row.subtitle}`}
-          accessibilityState={{ checked: adding || selecting ? selected.includes(row.id) : undefined, disabled: busy }}
+          accessibilityState={{ checked: isPickingItems ? selected.includes(row.id) : undefined, disabled: busy }}
           disabled={busy}
           onPress={() => open(row)}
           onLongPress={() => {
-            if (adding || selecting) return;
+            if (isPickingItems) return;
             hapticToggle(true); setSelecting(true); select(row.ids);
           }}
           activeOpacity={0.7}
-          style={{ width: grid.itemWidth, marginBottom: 14, gap: 4, opacity: busy ? 0.5 : 1 }}
+          style={{ width: grid.itemWidth, marginBottom: isPickingItems ? CHEKI_SQUARE_GRID_GAP : 14, gap: 4, opacity: busy ? 0.5 : 1 }}
         >
-          <ChekiSelectionFrame selected={(adding || selecting) && selected.includes(row.id)}>
+          <ChekiSelectionFrame selected={isPickingItems && selected.includes(row.id)} radius={isPickingItems ? CHEKI_SQUARE_CARD_RADIUS : undefined}>
             {row.previews.length ? (
-              <ChekiGridThumbnail uri={row.previews[0]} width={grid.itemWidth} height={grid.itemHeight} colors={colors} variant="portrait" spec={row.item!.spec} />
+              <ChekiGridThumbnail uri={row.previews[0]} width={grid.itemWidth} height={grid.itemHeight} colors={colors} variant={isPickingItems ? 'original' : 'portrait'} spec={row.item!.spec} />
             ) : (
-              <View style={{ width: grid.itemWidth, height: grid.itemHeight, borderRadius: 10, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                <AppIcon name="camera" size={28} color={colors.textMuted} />
+              <View style={{ width: grid.itemWidth, height: grid.itemHeight, borderRadius: isPickingItems ? CHEKI_SQUARE_CARD_RADIUS : 10, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center', gap: isPickingItems ? 2 : 8 }}>
+                <AppIcon name="camera" size={isPickingItems ? 20 : 28} color={colors.textMuted} />
                 <Text style={{ color: colors.textSecondary, fontSize: 12 }}>未添加图片</Text>
+                {isPickingItems ? <>
+                  <Text numberOfLines={1} style={{ maxWidth: '100%', color: colors.text, fontSize: 11 }}>{row.title}</Text>
+                  <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 10 }}>{row.item!.record.date ?? '日期未填写'}</Text>
+                </> : null}
               </View>
             )}
           </ChekiSelectionFrame>
-          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>{row.title}</Text>
-          <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 11 }}>{row.item!.record.date ?? '日期未填写'}</Text>
+          {!isPickingItems ? <>
+            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>{row.title}</Text>
+            <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 11 }}>{row.item!.record.date ?? '日期未填写'}</Text>
+          </> : null}
         </TouchableOpacity>
       ) : <ReadingContainer><TouchableOpacity accessibilityRole={mode === 'batch' || adding || selecting ? 'checkbox' : 'button'}
         accessibilityState={{ checked: mode === 'batch' || adding || selecting ? row.ids.length > 0 && row.ids.every((key) => selected.includes(key)) : undefined, disabled: busy }} disabled={busy}
