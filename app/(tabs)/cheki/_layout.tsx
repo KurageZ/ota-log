@@ -24,6 +24,8 @@ export default function ChekiLayout() {
           isIOS
             ? {
                 title: '电子切册',
+                headerTransparent: true,
+                scrollEdgeEffects: { top: 'soft' },
                 headerLargeTitle: true,
                 headerLargeTitleShadowVisible: false,
                 headerShadowVisible: false,

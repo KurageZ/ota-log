@@ -1622,7 +1622,7 @@ export default function ChekiLibraryScreen() {
         placeholder="搜索艺人、活动或备注等关键词"
         cancelButtonText="取消"
         autoCapitalize="none"
-        hideWhenScrolling={false}
+        hideWhenScrolling
         hideNavigationBar={false}
         obscureBackground={false}
         onFocus={() => searchBarRef.current?.setText(keyword)}
