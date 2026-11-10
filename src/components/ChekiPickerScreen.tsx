@@ -1,3 +1,4 @@
+import { ChekiSelectionFrame } from './ChekiSelectionFrame';
 import { useContentWidth } from '../utils/contentWidth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -546,7 +547,7 @@ export function ChekiPickerScreen({
           paddingRight: showSelectAll ? 4 : 0,
           borderRadius: showSelectAll ? 12 : 0,
           borderCurve: 'continuous',
-          backgroundColor: showSelectAll ? colors.cardMuted : 'transparent',
+          backgroundColor: 'transparent',
         }}>
           {showSelectionSummary ? (
             <Text
@@ -736,12 +737,12 @@ export function ChekiPickerScreen({
           renderItem={({ item: candidate }) => {
             const selectedIndex = selectedIndexById.get(candidate.item.id);
             const selected = selectedIndex != null;
-            const disabled = !selected && selectedIds.length >= maxSelection;
+            const disabled = submitting || (!selected && selectedIds.length >= maxSelection);
             return (
               <TouchableOpacity
-                accessibilityRole="button"
+                accessibilityRole="checkbox"
                 accessibilityLabel={selected ? `已选第 ${selectedIndex + 1} 张拍立得` : '选择拍立得'}
-                accessibilityState={{ selected, disabled }}
+                accessibilityState={{ checked: selected, disabled }}
                 activeOpacity={0.72}
                 disabled={disabled}
                 onPress={() => toggleSelection(candidate.item.id)}
@@ -754,6 +755,7 @@ export function ChekiPickerScreen({
                   opacity: disabled ? 0.32 : 1,
                 }}
               >
+                <ChekiSelectionFrame selected={selected} order={selected ? selectedIndex + 1 : undefined} radius={CHEKI_SQUARE_CARD_RADIUS}>
                 <ChekiGridThumbnail
                   uri={candidate.uri}
                   width={layout.itemWidth}
@@ -761,38 +763,7 @@ export function ChekiPickerScreen({
                   colors={colors}
                   variant="original"
                 />
-                {selected ? (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      borderWidth: 3,
-                      borderColor: colors.accent,
-                      borderRadius: CHEKI_SQUARE_CARD_RADIUS,
-                      borderCurve: 'continuous',
-                    }}
-                  />
-                ) : null}
-                {selected ? (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 7,
-                      right: 7,
-                      width: 27,
-                      height: 27,
-                      borderRadius: 14,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: colors.accent,
-                      boxShadow: '0 2px 7px rgba(0, 0, 0, 0.24)',
-                    }}
-                  >
-                    <Text style={{ color: colors.onAccent, fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] }}>
-                      {selectedIndex + 1}
-                    </Text>
-                  </View>
-                ) : null}
+                </ChekiSelectionFrame>
               </TouchableOpacity>
             );
           }}

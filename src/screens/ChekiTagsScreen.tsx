@@ -1,5 +1,7 @@
+import { ChekiSelectionFrame } from '../components/ChekiSelectionFrame';
+import { hapticToggle } from '../utils/haptics';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Platform, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Platform, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDB } from '../context/DBContext';
@@ -67,6 +69,14 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
     finally { setLoading(false); }
   }, [db, id, mode]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    if (!adding && !selecting) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busy) { setAdding(false); setSelecting(false); setSelected([]); }
+      return true;
+    });
+    return () => subscription.remove();
+  }, [adding, selecting, busy]));
   const items = records.flatMap((record) => record.items.map((item) => ({ ...item, record })));
   const members = new Set(entries.filter((entry) => entry.tag_id === id).map((entry) => entry.item_id));
   const rows = mode === 'list' ? tags.filter((tag) => tag.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map((tag) => {
@@ -203,11 +213,14 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
           accessibilityState={{ checked: adding || selecting ? selected.includes(row.id) : undefined, disabled: busy }}
           disabled={busy}
           onPress={() => open(row)}
-          onLongPress={() => { setSelecting(true); select(row.ids); }}
+          onLongPress={() => {
+            if (adding || selecting) return;
+            hapticToggle(true); setSelecting(true); select(row.ids);
+          }}
           activeOpacity={0.7}
           style={{ width: grid.itemWidth, marginBottom: 14, gap: 4, opacity: busy ? 0.5 : 1 }}
         >
-          <View>
+          <ChekiSelectionFrame selected={(adding || selecting) && selected.includes(row.id)}>
             {row.previews.length ? (
               <ChekiGridThumbnail uri={row.previews[0]} width={grid.itemWidth} height={grid.itemHeight} colors={colors} variant="portrait" spec={row.item!.spec} />
             ) : (
@@ -216,12 +229,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
                 <Text style={{ color: colors.textSecondary, fontSize: 12 }}>未添加图片</Text>
               </View>
             )}
-            {adding || selecting ? (
-              <View style={{ position: 'absolute', top: 6, right: 6, padding: 3, borderRadius: 14, backgroundColor: colors.card }}>
-                <AppIcon name="checkbox" variant={selected.includes(row.id) ? 'selected' : 'unselected'} size={22} color={colors.accent} />
-              </View>
-            ) : null}
-          </View>
+          </ChekiSelectionFrame>
           <Text numberOfLines={1} style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>{row.title}</Text>
           <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 11 }}>{row.item!.record.date ?? '日期未填写'}</Text>
         </TouchableOpacity>

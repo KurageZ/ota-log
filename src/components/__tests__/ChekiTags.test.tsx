@@ -1,5 +1,6 @@
+jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: require('react-native').View }, cubicBezier: jest.fn() }));
 import React from 'react';
-import { Text, TextInput, TouchableOpacity, FlatList } from 'react-native';
+import { BackHandler, Text, TextInput, TouchableOpacity, FlatList } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { router } from 'expo-router';
 import { ChekiTagsScreen } from '../../screens/ChekiTagsScreen';
@@ -89,6 +90,17 @@ describe('cheki tag flows', () => {
     act(() => cards()[1].props.onLongPress());
     await act(async () => { await button('移出所选 1 张').props.onPress(); });
     expect(mockDb.chekiTags.changeItems).toHaveBeenLastCalledWith(['no-photo'], ['tag'], 'remove');
+  });
+  test('Android back exits selection without leaving the tag', async () => {
+    const listener = jest.spyOn(BackHandler, 'addEventListener');
+    await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
+    act(() => button('标签操作').props.onPress());
+    act(() => button('多选移出').props.onPress());
+    const handler = listener.mock.calls[listener.mock.calls.length - 1][1] as () => boolean;
+    act(() => { expect(handler()).toBe(true); });
+    expect(button('取消选择')).toBeUndefined();
+    expect(button('标签操作')).toBeDefined();
+    listener.mockRestore();
   });
   test('an empty tag opens item selection directly', async () => {
     mockDb.chekiTags.entries.mockResolvedValueOnce([]);

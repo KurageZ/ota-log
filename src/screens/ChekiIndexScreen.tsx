@@ -1,3 +1,4 @@
+import { ChekiSelectionFrame } from '../components/ChekiSelectionFrame';
 import type { SearchBarCommands } from 'react-native-screens';
 import type { ChekiTag, ChekiTagEntry } from '../repositories/ChekiTagRepository';
 import { useContentWidth } from '../utils/contentWidth';
@@ -6,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler, View, Text, FlatList, TouchableOpacity, Alert, Image, useWindowDimensions, ScrollView, ActivityIndicator, Platform, type LayoutChangeEvent,
 } from 'react-native';
-import Animated, { cubicBezier } from 'react-native-reanimated';
 import { ChekiBatchEditSheet, type ChekiBatchPatch } from '../components/ChekiBatchEditSheet';
 import { MenuCard, MenuItem } from '../components/SettingsMenu';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -137,7 +137,6 @@ function ChekiThumbnailButton({
   onOpen: (cheki: Cheki, chekis: Cheki[], origin: FullscreenImageTransitionOrigin | null) => void;
   displayMode: 'portrait' | 'original';
 }) {
-  const reducedMotion = useReducedMotionEnabled();
   const thumbnailRef = useRef<ViewInstance>(null);
   const thumbnailImageRef = useRef<ImageInstance>(null);
   const cancelPendingMeasurementRef = useRef<(() => void) | null>(null);
@@ -175,7 +174,7 @@ function ChekiThumbnailButton({
         accessibilityState={{ checked: selected, disabled }}
         activeOpacity={0.8}
       >
-        <Animated.View style={{ transform: [{ scale: selected ? 0.92 : 1 }], transitionProperty: 'transform', transitionDuration: reducedMotion ? 0 : 120, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
+        <ChekiSelectionFrame selected={selected}>
         <ChekiGridThumbnail
           uri={cheki.photo_uri}
           width={width}
@@ -185,15 +184,7 @@ function ChekiThumbnailButton({
           variant={displayMode}
           spec={cheki.spec}
         />
-          <Animated.View pointerEvents="none" style={{
-            position: 'absolute', inset: 0,
-            borderWidth: 3, borderRadius: CHEKI_BARE_THUMBNAIL_RADIUS,
-            borderColor: colors.accent, backgroundColor: withAlpha(colors.accent, 0.12),
-            opacity: selected ? 1 : 0,
-            transitionProperty: 'opacity', transitionDuration: reducedMotion ? 0 : 120,
-            transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
-          }} />
-        </Animated.View>
+        </ChekiSelectionFrame>
       </TouchableOpacity>
     </View>
   );

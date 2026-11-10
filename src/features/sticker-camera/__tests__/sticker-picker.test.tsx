@@ -36,7 +36,8 @@ describe('StickerPicker', () => {
     const picker = renderer!.root.findByType('ChekiPickerScreen' as never);
 
     expect(picker.props.presentation).toBe('embedded');
-    expect(picker.props.showSelectionSummary).toBe(false);
+    expect(picker.props.showSelectionSummary).not.toBe(false);
+    expect(picker.props.showSelectAll).toBe(true);
   });
 
   test('uses the portrait fallback when reading an image size does not settle', async () => {

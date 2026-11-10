@@ -1,3 +1,4 @@
+jest.mock('react-native-reanimated', () => ({ __esModule: true, default: { View: require('react-native').View }, cubicBezier: jest.fn() }));
 import React from 'react';
 import { Alert, FlatList, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';

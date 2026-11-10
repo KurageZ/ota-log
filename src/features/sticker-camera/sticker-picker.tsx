@@ -70,7 +70,7 @@ export function StickerPicker({
       maxSelection={MAX_STICKERS}
       minSelection={1}
       presentation="embedded"
-      showSelectionSummary={false}
+      showSelectAll
       onCancel={onCancel}
       onConfirm={confirm}
     />
