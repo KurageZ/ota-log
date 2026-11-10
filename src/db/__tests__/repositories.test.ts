@@ -500,7 +500,7 @@ describe('Cheki repositories', () => {
         session_date: '2099-09-02',
         timetable: [{ title: 'Broken', artist_id: 'missing-artist' }],
       }],
-    })).rejects.toThrow();
+    })).rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT_FOREIGNKEY' });
 
     expect(await eventRepository.findById(created.id)).toEqual(expect.objectContaining({
       title: 'Atomic Festival',
@@ -522,7 +522,7 @@ describe('Cheki repositories', () => {
         session_date: '2099-09-03',
         timetable: [{ title: 'Broken', artist_id: 'missing-artist' }],
       }],
-    })).rejects.toThrow();
+    })).rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT_FOREIGNKEY' });
     expect(rawDb.prepare(
       "SELECT COUNT(*) AS count FROM events WHERE title = 'Invalid Aggregate'",
     ).get()).toEqual({ count: 0 });
