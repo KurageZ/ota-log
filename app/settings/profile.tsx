@@ -3,6 +3,11 @@ import { Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { MenuCard, SectionLabel } from '../../src/components/SettingsMenu';
+import { ReadingContainer } from '../../src/components/adaptive/AppContainers';
+import { withAlpha } from '../../src/utils/color';
+import { AppSwitch } from '../../src/components/AppSwitch';
+import { loadProfileVisibility, saveProfileVisibility } from '../../src/utils/profilePreferences';
 import { AppIcon } from '../../src/components/AppIcon';
 import { NativeTextToolbar } from '../../src/components/native-text-toolbar';
 import { useDB } from '../../src/context/DBContext';
@@ -18,11 +23,13 @@ export default function ProfileSettingsScreen() {
 
   const [name, setName] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const [showOnProfile, setShowOnProfile] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      db.userConfig.getConfig().then((config) => {
+      Promise.all([db.userConfig.getConfig(), loadProfileVisibility()]).then(([config, visible]) => {
+        setShowOnProfile(visible);
         setName(config.name);
         setAvatarUri(config.avatar_uri);
       });
@@ -64,6 +71,7 @@ export default function ProfileSettingsScreen() {
         name: name.trim(),
         avatar_uri: avatarUri,
       });
+      await saveProfileVisibility(showOnProfile);
       hapticSaveSuccess();
       router.back();
     } catch (error) {
@@ -103,8 +111,9 @@ export default function ProfileSettingsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}
       >
+        <ReadingContainer>
         <View
           style={{
             backgroundColor: colors.card,
@@ -198,6 +207,23 @@ export default function ProfileSettingsScreen() {
             />
           </View>
         </View>
+        <View style={{ marginTop: 20 }}>
+          <SectionLabel label="显示设置" />
+          <MenuCard>
+            <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+              <Text style={{ flex: 1, fontSize: 15, fontWeight: '500', color: textColor }}>在我的页面展示</Text>
+              <AppSwitch
+                accessibilityLabel="在我的页面展示"
+                value={showOnProfile}
+                onValueChange={setShowOnProfile}
+                disabled={saving}
+                trackColor={{ false: colors.inputBorder, true: withAlpha(colors.accent, 0.38) }}
+                thumbColor={showOnProfile ? colors.accent : colors.card}
+              />
+            </View>
+          </MenuCard>
+        </View>
+        </ReadingContainer>
       </ScrollView>
     </SafeAreaView>
   );

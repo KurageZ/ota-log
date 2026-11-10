@@ -232,10 +232,10 @@ export default function ChekirokuImportScreen() {
             <TouchableOpacity
               activeOpacity={0.65}
               accessibilityRole="button"
-              onPress={() => router.replace('/tools')}
+              onPress={() => router.replace('/settings/data')}
               style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600' }}>返回工具箱</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600' }}>返回数据管理</Text>
             </TouchableOpacity>
           </View>
         </View>

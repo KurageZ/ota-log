@@ -126,6 +126,7 @@ function RootNavigator() {
       <Stack.Screen name="date-items/new" options={{ presentation: 'modal', title: '新建重要日期' }} />
       <Stack.Screen name="date-items/[id]" options={{ title: '' }} />
       <Stack.Screen name="date-items/[id]/edit" options={{ presentation: 'modal', title: '编辑重要日期' }} />
+      <Stack.Screen name="settings/data" options={{ title: '数据管理' }} />
       <Stack.Screen name="settings/index" options={{ title: '设置' }} />
       <Stack.Screen name="settings/home" options={{ title: '首页自定义' }} />
       <Stack.Screen name="settings/stats" options={{ title: '统计自定义' }} />

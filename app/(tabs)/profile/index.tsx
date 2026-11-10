@@ -19,6 +19,7 @@ import { Artist, UserConfig } from '../../../src/types/models';
 import { APP_VERSION_LABEL } from '../../../src/utils/appInfo';
 import { getArtistDisplayText, getArtistPrimaryName } from '../../../src/utils/artistDisplay';
 import { resolveAvatarSource } from '../../../src/utils/avatarSource';
+import { loadProfileVisibility } from '../../../src/utils/profilePreferences';
 import { useWindowMode } from '../../../src/utils/windowMode';
 
 type ProfileStats = {
@@ -28,6 +29,7 @@ type ProfileStats = {
   totalArtists: number;
   cheki: number;
   dateItems: number;
+  tags: number;
 };
 
 const DEFAULT_STATS: ProfileStats = {
@@ -37,6 +39,7 @@ const DEFAULT_STATS: ProfileStats = {
   totalArtists: 0,
   cheki: 0,
   dateItems: 0,
+  tags: 0,
 };
 
 
@@ -45,18 +48,20 @@ function ProfileStat({
   value,
   colors,
   isLast = false,
+  onPress,
 }: {
   label: string;
   value: number;
   colors: ThemeColors;
   isLast?: boolean;
+  onPress: () => void;
 }) {
   return (
     <>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} ${value}，查看列表`} onPress={onPress} activeOpacity={0.6} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
         <Text
           style={{
-            fontSize: 25,
+            fontSize: 22,
             lineHeight: 29,
             fontWeight: '900',
             color: colors.heading,
@@ -69,8 +74,8 @@ function ProfileStat({
           numberOfLines={2}
           style={{
             marginTop: 5,
-            fontSize: 10.5,
-            lineHeight: 13,
+            fontSize: 12,
+            lineHeight: 17,
             fontWeight: '600',
             textAlign: 'center',
             color: colors.textSecondary,
@@ -78,7 +83,7 @@ function ProfileStat({
         >
           {label}
         </Text>
-      </View>
+      </TouchableOpacity>
       {isLast ? null : <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: colors.divider }} />}
     </>
   );
@@ -94,6 +99,7 @@ export default function ProfileScreen() {
   const androidHeader = useAndroidCollapsibleTabHeader();
   const iosTabBarScroll = useFloatingTabBarScroll();
 
+  const [showIdentity, setShowIdentity] = useState(false);
   const [stats, setStats] = useState<ProfileStats>(DEFAULT_STATS);
   const [userConfig, setUserConfig] = useState<UserConfig | null>(null);
   const [allArtists, setAllArtists] = useState<Artist[]>([]);
@@ -106,7 +112,10 @@ export default function ProfileScreen() {
         db.cheki.countAll(),
         db.dateItems.countAll(),
         db.userConfig.getConfig(),
-      ]).then(([events, artists, chekiCount, dateItemCount, config]) => {
+        db.artistCollections.list(),
+        db.chekiTags.list(),
+        loadProfileVisibility(),
+      ]).then(([events, artists, chekiCount, dateItemCount, config, artistTags, chekiTags, visible]) => {
         setStats({
           events: events.length,
           completed: events.filter((event) => event.status === 'completed').length,
@@ -114,7 +123,9 @@ export default function ProfileScreen() {
           totalArtists: artists.length,
           cheki: chekiCount,
           dateItems: dateItemCount,
+          tags: artistTags.length + chekiTags.length,
         });
+        setShowIdentity(visible);
         setUserConfig(config);
         setAllArtists(artists);
       }).catch(() => {});
@@ -149,7 +160,13 @@ export default function ProfileScreen() {
     </TouchableOpacity>
   ), [colors.accent, router]);
   const profileIdentity = (
-    <View style={{ alignItems: 'center' }}>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="编辑个人资料"
+      onPress={() => router.push('/settings/profile')}
+      activeOpacity={0.7}
+      style={{ alignItems: 'center' }}
+    >
       <View
         style={{
           width: avatarSize,
@@ -185,7 +202,7 @@ export default function ProfileScreen() {
       >
         {profileName}
       </Text>
-    </View>
+    </TouchableOpacity>
   );
 
   const statsSummary = (
@@ -195,26 +212,27 @@ export default function ProfileScreen() {
         flexDirection: 'row',
         alignItems: 'stretch',
         justifyContent: 'center',
-        marginTop: isWide ? 0 : 22,
+        marginTop: isWide || !showIdentity ? 0 : 22,
         marginLeft: isWide ? 24 : 0,
-        paddingTop: isWide ? 0 : 18,
+        paddingTop: isWide || !showIdentity ? 0 : 18,
         paddingLeft: isWide ? 24 : 0,
-        borderTopWidth: isWide ? 0 : 1,
+        borderTopWidth: isWide || !showIdentity ? 0 : 1,
         borderTopColor: colors.divider,
         borderLeftWidth: isWide ? 1 : 0,
         borderLeftColor: colors.divider,
       }}
     >
-      <ProfileStat label="活动总数" value={stats.events} colors={colors} />
-      <ProfileStat label="已完成" value={stats.completed} colors={colors} />
-      <ProfileStat label="收藏艺人" value={stats.favoriteArtists} colors={colors} />
-      <ProfileStat label="拍立得" value={stats.cheki} colors={colors} isLast />
+      <ProfileStat label="活动" value={stats.events} colors={colors} onPress={() => router.push('/events')} />
+      <ProfileStat label="艺人" value={stats.totalArtists} colors={colors} onPress={() => router.push('/artists')} />
+      <ProfileStat label="拍立得" value={stats.cheki} colors={colors} onPress={() => router.navigate('/(tabs)/cheki')} isLast />
     </View>
   );
 
   const oshiSummary = (
     <TouchableOpacity
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={oshiArtist ? `查看单推：${oshiDisplay?.title}` : '设置单推'}
       onPress={() => {
         if (oshiArtist) {
           router.push(`/artists/${oshiArtist.id}`);
@@ -223,10 +241,10 @@ export default function ProfileScreen() {
         router.push('/settings/oshi');
       }}
       style={{
-        marginTop: isWide ? 14 : 18,
-        paddingTop: isWide ? 11 : 15,
+        marginTop: isWide ? (showIdentity ? 14 : 0) : 18,
+        paddingTop: isWide ? (showIdentity ? 11 : 0) : 15,
         paddingHorizontal: 8,
-        borderTopWidth: 1,
+        borderTopWidth: isWide && !showIdentity ? 0 : 1,
         borderTopColor: colors.divider,
       }}
     >
@@ -274,6 +292,7 @@ export default function ProfileScreen() {
             <OshiBadge />
           </View>
         ) : null}
+        <AppIcon name="disclosure" variant="forward" size={16} color={colors.chevron} style={{ marginLeft: 8 }} />
       </View>
     </TouchableOpacity>
   );
@@ -296,14 +315,14 @@ export default function ProfileScreen() {
       {isWide ? (
         <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
           <View style={{ width: 300, flexShrink: 0 }}>
-            {profileIdentity}
+            {showIdentity ? profileIdentity : null}
             {oshiSummary}
           </View>
           {statsSummary}
         </View>
       ) : (
         <>
-          {profileIdentity}
+          {showIdentity ? profileIdentity : null}
           {statsSummary}
           {oshiSummary}
         </>
@@ -313,61 +332,58 @@ export default function ProfileScreen() {
 
   const functionSection = (
     <View>
-        <SectionLabel label="功能" />
+        <SectionLabel label="我的记录" />
         <MenuCard>
           <MenuItem
             icon="calendar"
             label="所有活动"
-            badge={stats.events}
+            badge={String(stats.events)}
             tint={menuTints.events}
             onPress={() => router.push('/events')}
           />
           <MenuItem
             icon="artists"
             label="艺人管理"
-            badge={stats.totalArtists}
+            badge={String(stats.totalArtists)}
             tint={menuTints.artists}
             onPress={() => router.push('/artists')}
           />
           <MenuItem
             icon="dateItem"
             label="重要日期"
-            badge={stats.dateItems}
+            badge={String(stats.dateItems)}
             tint={menuTints.cheki}
             onPress={() => router.push('/date-items')}
           />
           <MenuItem
             icon="tag"
             label="标签管理"
+            badge={String(stats.tags)}
+            isLast
             tint={menuTints.cheki}
             onPress={() => router.push('/tag-management')}
-          />
-          <MenuItem
-            icon="tools"
-            label="工具箱"
-            tint={menuTints.tools}
-            isLast
-            onPress={() => router.push('/tools')}
           />
         </MenuCard>
     </View>
   );
 
+  const servicesSection = (
+    <View>
+      <SectionLabel label="工具与服务" />
+      <MenuCard>
+        <MenuItem icon="tools" label="工具箱" subtitle="拍切姿势与贴纸相机" tint={menuTints.tools} onPress={() => router.push('/tools')} />
+        <MenuItem icon="backupRestore" label="数据管理" subtitle="导入、备份与存储" tint={menuTints.settings} isLast onPress={() => router.push('/settings/data')} />
+      </MenuCard>
+    </View>
+  );
+
   const moreSection = (
     <View>
-        <SectionLabel label="更多" />
+        <SectionLabel label="帮助与关于" />
         <MenuCard>
           <MenuItem
-            icon="settings"
-            label="设置"
-            subtitle="用户、自定义和数据备份等"
-            tint={menuTints.settings}
-            onPress={() => router.push('/settings')}
-          />
-          <MenuItem
             icon="help"
-            label="帮助"
-            subtitle="查看 app 使用说明"
+            label="使用帮助"
             tint={colors.accent}
             onPress={showHelp}
           />
@@ -393,18 +409,19 @@ export default function ProfileScreen() {
         />
       ) : null}
 
-      <View style={{ marginBottom: isWide ? 24 : 32 }}>
+      <View style={{ marginBottom: 20 }}>
         {profileCard}
       </View>
 
       {isWide ? (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>{functionSection}</View>
-          <View style={{ flex: 1, minWidth: 0 }}>{moreSection}</View>
+          <View style={{ flex: 3, minWidth: 0 }}>{functionSection}</View>
+          <View style={{ flex: 2, minWidth: 0, gap: 20 }}>{servicesSection}{moreSection}</View>
         </View>
       ) : (
         <View style={{ gap: 20 }}>
           {functionSection}
+          {servicesSection}
           {moreSection}
         </View>
       )}

@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import { CURRENT_VERSION, runMigrations } from '../migrations';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
 import { ArtistCollectionRepository } from '../../repositories/ArtistCollectionRepository';
+import { ChekiTagRepository } from '../../repositories/ChekiTagRepository';
 import { EventRepository } from '../../repositories/EventRepository';
 import { createPresetStatsRange, createCustomStatsRange } from '../../utils/statsDateRange';
 
@@ -29,6 +30,22 @@ describe('artist collections', () => {
     ]) raw.prepare('INSERT INTO artist_group_memberships(id,person_artist_id,group_artist_id,start_date,end_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, person, group, start, end, '2026-01-01', '2026-01-01');
   });
   afterEach(() => raw.close());
+
+  test('lists both tag kinds for the profile total, including empty and same-name tags', async () => {
+    const chekiTags = new ChekiTagRepository(db);
+    expect(await repo.list()).toHaveLength(0);
+    expect(await chekiTags.list()).toHaveLength(0);
+    await repo.save(null, '收藏', ['g1', 'p']);
+    await repo.save(null, '空标签', []);
+    const chekiTagId = await chekiTags.save(null, '收藏');
+    const [artistLabels, chekiLabels] = await Promise.all([repo.list(), chekiTags.list()]);
+    expect(artistLabels).toHaveLength(2);
+    expect(chekiLabels).toHaveLength(1);
+    expect(artistLabels.length + chekiLabels.length).toBe(3);
+    await chekiTags.delete(chekiTagId);
+    expect(await chekiTags.list()).toHaveLength(0);
+    expect(await repo.list()).toHaveLength(2);
+  });
 
   test('v24 upgrade adds collections without changing artists or memberships', async () => {
     const before = raw.prepare('SELECT * FROM artists ORDER BY id').all();

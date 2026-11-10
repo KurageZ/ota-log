@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { NativeTextToolbar } from '../../src/components/native-text-toolbar';
-import { MenuCard, MenuRowSeparator } from '../../src/components/SettingsMenu';
+import { MenuCard, MenuItem, MenuRowSeparator, SectionLabel } from '../../src/components/SettingsMenu';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppSwitch } from '../../src/components/AppSwitch';
 import { ReadingContainer } from '../../src/components/adaptive/AppContainers';
@@ -546,10 +546,7 @@ export default function WeiboFollowingScreen() {
     </ReadingContainer>
   ) : (
     <ReadingContainer style={{ paddingTop: 28, paddingBottom: 20 }}>
-      <Text style={{ fontSize: 21, fontWeight: '600', color: colors.heading }}>读取谁的关注？</Text>
-      <Text style={{ marginTop: 8, marginBottom: 24, fontSize: 13, lineHeight: 20, color: colors.textSecondary }}>
-        选好账号，再勾选想加入的艺人。
-      </Text>
+      <SectionLabel label="选择微博账号" />
       <View accessibilityRole="radiogroup" accessibilityLabel="选择微博账号">
         <MenuCard>
           {([
@@ -605,16 +602,18 @@ export default function WeiboFollowingScreen() {
           </View>
         </View>
       ) : null}
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="管理微博登录"
-        disabled={controlsDisabled}
-        onPress={() => router.push('/weibo')}
-        style={{ marginTop: 16, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: controlsDisabled ? 0.45 : 1 }}
-      >
-        <Text style={{ flex: 1, fontSize: 13, color: colors.textSecondary }}>{cookie ? '管理微博登录' : '登录微博'}</Text>
-        <AppIcon name="disclosure" variant="forward" size={14} color={colors.chevron} />
-      </TouchableOpacity>
+      <View style={{ marginTop: 20 }}>
+        <MenuCard>
+          <MenuItem
+            icon="login"
+            label={cookie ? '管理微博登录' : '登录微博'}
+            disabled={controlsDisabled}
+            tint={colors.settingsMenu.weibo}
+            onPress={() => router.push('/weibo')}
+            isLast
+          />
+        </MenuCard>
+      </View>
       {searchedUrl ? (
         <TouchableOpacity accessibilityRole="button" disabled={controlsDisabled} onPress={() => setShowingResults(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ fontSize: 13, color: colors.accent }}>返回上次结果</Text>

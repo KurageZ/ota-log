@@ -11,7 +11,6 @@ const IEVENT_URL = 'https://ievent.life/';
 export default function ToolboxScreen() {
   const { colors } = useAppTheme();
   const toolTints = colors.toolsMenu;
-  const weiboTint = colors.settingsMenu.weibo;
   const showChekiCropDemo = __DEV__ && process.env.EXPO_OS === 'ios';
 
   return (
@@ -45,7 +44,7 @@ export default function ToolboxScreen() {
                   icon="cheki"
                   label="拍立得自动裁切"
                   subtitle="系统扫描裁切，白边取样校正色偏"
-                  badge="Demo"
+                  badge="Dev"
                   tint={toolTints.planner}
                   isLast
                   onPress={() => router.push('/tools/cheki-crop')}
@@ -54,34 +53,6 @@ export default function ToolboxScreen() {
             </MenuCard>
           </View>
         ) : null}
-
-        <View style={{ marginBottom: 16 }}>
-          <SectionLabel label="数据" />
-          <MenuCard>
-            <MenuItem
-              icon="backupRestore"
-              label="外部数据导入"
-              subtitle="选择兼容备份文件，预览后增量添加记录"
-              tint={toolTints.artistImport}
-              onPress={() => router.push('/tools/chekiroku-import')}
-            />
-            <MenuItem
-              icon="weiboImport"
-              label="微博关注导入"
-              subtitle="从微博关注列表批量导入艺人"
-              tint={toolTints.artistImport}
-              onPress={() => router.push('/tools/weibo-following')}
-            />
-            <MenuItem
-              icon="login"
-              label="登录微博"
-              subtitle="保存微博登录状态，供抓取功能使用"
-              tint={weiboTint}
-              isLast
-              onPress={() => router.push('/weibo')}
-            />
-          </MenuCard>
-        </View>
 
         <View>
           <SectionLabel label="外部网站" />
