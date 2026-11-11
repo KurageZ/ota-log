@@ -5,8 +5,8 @@ import { AccessibilityInfo } from 'react-native';
  * Tracks the system "reduce motion" accessibility setting.
  * Used to gate decorative animations while keeping functional feedback intact.
  */
-export function useReducedMotionEnabled(): boolean {
-  const [reducedMotion, setReducedMotion] = useState(false);
+export function useReducedMotionEnabled(initialValue = false): boolean {
+  const [reducedMotion, setReducedMotion] = useState(initialValue);
 
   useEffect(() => {
     let isActive = true;

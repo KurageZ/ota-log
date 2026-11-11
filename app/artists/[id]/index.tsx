@@ -1,3 +1,4 @@
+import { useImageViewerTransition } from '../../../src/utils/useImageViewerTransition';
 import { useContentWidth } from '../../../src/utils/contentWidth';
 import type { ArtistCollection } from '../../../src/repositories/ArtistCollectionRepository';
 import { ReadingContainer } from '../../../src/components/adaptive/AppContainers';
@@ -136,6 +137,7 @@ export function ArtistDetailScreen({
   const { id: routeId } = useLocalSearchParams<{ id?: string }>();
   const id = artistId ?? routeId;
   const db = useDB();
+  const imageTransition = useImageViewerTransition();
   const insets = useSafeAreaInsets();
   const nativeHeaderHeight = useHeaderHeight();
   const headerHeight = useSharedValue(0);
@@ -785,11 +787,12 @@ export function ArtistDetailScreen({
           {item.chekis.map((cheki) => (
             <TouchableOpacity
               key={cheki.id}
-              onPress={() => setViewerSelectedId(cheki.id)}
+              onPress={() => imageTransition.open({ id: cheki.id, photoUri: cheki.photo_uri }, () => setViewerSelectedId(cheki.id))}
               activeOpacity={0.85}
             >
               <ChekiGridThumbnail
                 uri={cheki.photo_uri}
+                transitionRef={imageTransition.sourceRef(cheki.id, cheki.photo_uri)}
                 width={chekiDisplayMode === 'original' ? chekiCellW : getChekiAlbumFrame(cheki.spec, chekiCellW, rowHeight).width}
                 height={chekiDisplayMode === 'original' ? chekiCellH : getChekiAlbumFrame(cheki.spec, chekiCellW, rowHeight).height}
                 colors={{ ...colors, card: galleryPlaceholderBg }}
@@ -1356,7 +1359,7 @@ export function ArtistDetailScreen({
         </Stack.Toolbar>
       ) : null}
 
-      <ChekiViewerModal
+      <ChekiViewerModal oshiArtistId={oshiArtistId} initialTransitionOrigin={imageTransition.initialOrigin} getTransitionOrigin={imageTransition.getOrigin}
         visible={viewerSelectedId !== null}
         items={viewerItems}
         selectedId={viewerSelectedId}

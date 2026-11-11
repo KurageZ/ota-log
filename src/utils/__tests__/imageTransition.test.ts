@@ -1,4 +1,4 @@
-import { measureImageTransitionOrigin } from '../imageTransition';
+import { cacheImageSize, fitImageTransitionOrigin, getCachedImageSize, measureImageTransitionOrigin } from '../imageTransition';
 
 describe('measureImageTransitionOrigin', () => {
   beforeEach(() => {
@@ -61,4 +61,20 @@ describe('measureImageTransitionOrigin', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith(null);
   });
+});
+
+test('fits the actual image inside a letterboxed thumbnail without stretching', () => {
+  expect(fitImageTransitionOrigin({ x: 10, y: 20, width: 100, height: 160 }, { width: 200, height: 100 })).toEqual({
+    x: 10, y: 75, width: 100, height: 50, imageSize: { width: 200, height: 100 }, rotation: 0,
+  });
+  expect(fitImageTransitionOrigin({ x: 10, y: 20, width: 100, height: 160 }, { width: 200, height: 100 }, 90)).toEqual({
+    x: 20, y: 20, width: 80, height: 160, imageSize: { width: 200, height: 100 }, rotation: 90,
+  });
+});
+
+test('reuses dimensions by URI and replaces them when an image loads again', () => {
+  cacheImageSize('file:///sized.jpg', { width: 100, height: 160 });
+  expect(getCachedImageSize('file:///sized.jpg')).toEqual({ width: 100, height: 160 });
+  cacheImageSize('file:///sized.jpg', { width: 200, height: 320 });
+  expect(getCachedImageSize('file:///sized.jpg')).toEqual({ width: 200, height: 320 });
 });

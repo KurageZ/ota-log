@@ -15,10 +15,11 @@ function patchFile(relativePath, replacements) {
 
   for (const [before, after] of replacements) {
     if (source.includes(after)) continue;
-    if (!source.includes(before)) {
+    const match = (Array.isArray(before) ? before : [before]).find((candidate) => source.includes(candidate));
+    if (!match) {
       throw new Error(`[patch-react-native-image-viewing] expected snippet not found in ${relativePath}`);
     }
-    source = source.replace(before, after);
+    source = source.replace(match, after);
     changed = true;
   }
 
@@ -39,26 +40,34 @@ patchFile('dist/ImageViewing.d.ts', [
   ],
 ]);
 
+patchFile('dist/ImageViewing.d.ts', [
+  ['    onRequestClose: () => void;', '    onRequestClose: () => void;\n    onSwipeClose?: () => void;'],
+]);
+
 patchFile('dist/ImageViewing.js', [
   [
-    'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
-    'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onImageLoad, imageHidden, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
+    [
+      'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
+      'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
+      'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onImageLoad, imageHidden, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
+    ],
+    'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onSwipeClose, onImageLoad, imageHidden, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
   ],
   [
-    'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
-    'function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onTap, onImageLoad, imageHidden, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {',
-  ],
-  [
-    'renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
-    'renderItem={({ item: imageSrc, index }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} imageHidden={imageHidden} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
-  ],
-  [
-    'renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
-    'renderItem={({ item: imageSrc, index }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} imageHidden={imageHidden} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
+    [
+      'renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
+      'renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
+      'renderItem={({ item: imageSrc, index }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} imageHidden={imageHidden} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
+    ],
+    'renderItem={({ item: imageSrc, index }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onSwipeClose ?? onRequestCloseEnhanced} onLongPress={onLongPress} onTap={onTap} onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} imageHidden={imageHidden} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)}',
   ],
   [
     'onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} delayLongPress=',
     'onLoad={() => { if (typeof onImageLoad === "function") { onImageLoad(index); } }} imageHidden={imageHidden} delayLongPress=',
+  ],
+  [
+    'onRequestClose={onRequestCloseEnhanced} supportedOrientations',
+    'onRequestClose={onRequestClose} supportedOrientations',
   ],
 ]);
 
@@ -178,6 +187,11 @@ patchFile('dist/hooks/usePanResponder.d.ts', [
   ],
 ]);
 
+// Swiping starts disabled during the opening overlay, then becomes available.
+patchFile('dist/components/ImageItem/ImageItem.ios.js', [
+  ['}, [scaled]);', '}, [onZoom, onRequestClose, swipeToCloseEnabled]);'],
+]);
+
 patchFile('dist/hooks/usePanResponder.js', [
   [
     'const usePanResponder = ({ initialScale, initialTranslate, onZoom, doubleTapToZoomEnabled, onLongPress, delayLongPress, }) => {',
@@ -196,8 +210,8 @@ patchFile('dist/hooks/usePanResponder.js', [
     '                cancelLongPressHandle();\n                didMove = true;\n            }',
   ],
   [
-    '            if (isDoubleTapPerformed) {\n                isDoubleTapPerformed = false;\n            }\n            if (tmpScale > 0) {',
-    '            if (isDoubleTapPerformed) {\n                isDoubleTapPerformed = false;\n            }\n            else if (!didMove && numberInitialTouches === 1 && typeof onTap === "function") {\n                onTap();\n            }\n            if (tmpScale > 0) {',
+    ['            if (isDoubleTapPerformed) {\n                isDoubleTapPerformed = false;\n            }\n            if (tmpScale > 0) {', '            if (isDoubleTapPerformed) {\n                isDoubleTapPerformed = false;\n            }\n            else if (!didMove && numberInitialTouches === 1 && typeof onTap === "function") {\n                onTap();\n            }\n            if (tmpScale > 0) {'],
+    '            if (isDoubleTapPerformed) {\n                isDoubleTapPerformed = false;\n            }\n            else if (!didMove && numberInitialTouches === 1 && typeof onTap === "function") {\n                clearTimeout(singleTapTimeoutRef.current);\n                singleTapTimeoutRef.current = setTimeout(onTap, doubleTapToZoomEnabled ? DOUBLE_TAP_DELAY : 0);\n            }\n            if (tmpScale > 0) {',
   ],
 ]);
 
@@ -282,4 +296,11 @@ patchFile('dist/hooks/usePanResponder.js', [
   ['Animated, Dimensions,', 'Animated, useWindowDimensions,'],
   ['const SCREEN = Dimensions.get("window");\nconst SCREEN_WIDTH = SCREEN.width;\nconst SCREEN_HEIGHT = SCREEN.height;\nconst MIN_DIMENSION = Math.min(SCREEN_WIDTH, SCREEN_HEIGHT);', '// Gesture geometry follows the current window size.'],
   ['    let numberInitialTouches = 1;', '    const SCREEN = useWindowDimensions();\n    const SCREEN_WIDTH = SCREEN.width;\n    const SCREEN_HEIGHT = SCREEN.height;\n    const MIN_DIMENSION = Math.min(SCREEN_WIDTH, SCREEN_HEIGHT);\n    let numberInitialTouches = 1;'],
+]);
+
+// Delay Android single taps until a second tap can cancel them.
+patchFile('dist/hooks/usePanResponder.js', [
+  ['import { useMemo, useEffect }', 'import { useMemo, useEffect, useRef }'],
+  ['    const SCREEN = useWindowDimensions();', '    const singleTapTimeoutRef = useRef(null);\n    useEffect(() => () => clearTimeout(singleTapTimeoutRef.current), []);\n    const SCREEN = useWindowDimensions();'],
+  ['            if (doubleTapToZoomEnabled && isDoubleTapPerformed) {', '            if (doubleTapToZoomEnabled && isDoubleTapPerformed) {\n                clearTimeout(singleTapTimeoutRef.current);'],
 ]);

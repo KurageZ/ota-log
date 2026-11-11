@@ -2,7 +2,7 @@ import { ChekiSelectionFrame } from '../components/ChekiSelectionFrame';
 import type { SearchBarCommands } from 'react-native-screens';
 import type { ChekiTag, ChekiTagEntry } from '../repositories/ChekiTagRepository';
 import { useContentWidth } from '../utils/contentWidth';
-import type { ViewInstance, ImageInstance } from 'react-native';
+import { useImageViewerTransition, type ImageTransitionRef } from '../utils/useImageViewerTransition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler, View, Text, FlatList, TouchableOpacity, Alert, Image, useWindowDimensions, ScrollView, ActivityIndicator, Platform, type LayoutChangeEvent,
@@ -17,7 +17,6 @@ import { getArtistDisplayText, getArtistPrimaryName } from '../utils/artistDispl
 import { OshiAvatar, OshiBadge } from '../components/Oshi';
 import { ChekiViewerModal } from '../components/ChekiViewerModal';
 import type { ChekiViewerItem } from '../types/chekiViewer';
-import type { FullscreenImageTransitionOrigin } from '../components/FullscreenImageViewer';
 import {
   buildChekiViewerItems,
   ChekiArtistGroup,
@@ -29,14 +28,12 @@ import {
   sortChekisDesc,
 } from '../utils/cheki';
 import {
-  CHEKI_BARE_THUMBNAIL_RADIUS,
   CHEKI_GRID_GAP,
   CHEKI_SQUARE_GRID_GAP,
   ChekiGridThumbnail,
   useChekiAlbumGridLayout,
 } from '../components/ChekiAlbumThumbnail';
 import { showDeleteFailedAlert } from '../utils/failureAlert';
-import { useReducedMotionEnabled } from '../utils/useReducedMotionEnabled';
 import {
   hapticDeleteSuccess,
   hapticToggle,
@@ -67,7 +64,6 @@ import {
 } from '../components/mode-choice-buttons';
 import { getArtistSearchText } from '../utils/filter';
 import { withAlpha } from '../utils/color';
-import { measureImageTransitionOrigin } from '../utils/imageTransition';
 import {
   ChekiSortOrder,
   ChekiBrowseMode,
@@ -122,6 +118,7 @@ function ChekiThumbnailButton({
   height,
   colors,
   onOpen,
+  transitionRef,
   displayMode, selection, selected, disabled, onSelect, onLongPress,
 }: {
   selection: boolean;
@@ -134,39 +131,14 @@ function ChekiThumbnailButton({
   width: number;
   height: number;
   colors: ThemeColors;
-  onOpen: (cheki: Cheki, chekis: Cheki[], origin: FullscreenImageTransitionOrigin | null) => void;
+  onOpen: (cheki: Cheki, chekis: Cheki[]) => void;
+  transitionRef: ImageTransitionRef;
   displayMode: 'portrait' | 'original';
 }) {
-  const thumbnailRef = useRef<ViewInstance>(null);
-  const thumbnailImageRef = useRef<ImageInstance>(null);
-  const cancelPendingMeasurementRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => () => {
-    cancelPendingMeasurementRef.current?.();
-  }, []);
-
-  const handlePress = useCallback(() => {
-    cancelPendingMeasurementRef.current?.();
-    const node = thumbnailImageRef.current ?? thumbnailRef.current;
-    if (!node) {
-      onOpen(cheki, viewerChekis, null);
-      return;
-    }
-
-    cancelPendingMeasurementRef.current = measureImageTransitionOrigin(
-      node,
-      CHEKI_BARE_THUMBNAIL_RADIUS,
-      (origin) => {
-        cancelPendingMeasurementRef.current = null;
-        onOpen(cheki, viewerChekis, origin);
-      },
-    );
-  }, [cheki, onOpen, viewerChekis]);
-
   return (
-    <View ref={thumbnailRef} collapsable={false}>
+    <View>
       <TouchableOpacity
-        onPress={selection ? onSelect : handlePress}
+        onPress={selection ? onSelect : () => onOpen(cheki, viewerChekis)}
         onLongPress={onLongPress}
         disabled={disabled}
         accessibilityRole={selection ? 'checkbox' : 'button'}
@@ -180,7 +152,7 @@ function ChekiThumbnailButton({
           width={width}
           height={height}
           colors={colors}
-          imageRef={thumbnailImageRef}
+          transitionRef={transitionRef}
           variant={displayMode}
           spec={cheki.spec}
         />
@@ -397,7 +369,7 @@ export default function ChekiLibraryScreen() {
   const androidHeader = useAndroidCollapsibleTabHeader();
   const iosTabBarScroll = useFloatingTabBarScroll();
   const tabBarScroll = isAndroid ? androidHeader.scrollProps : iosTabBarScroll;
-  const reducedMotion = useReducedMotionEnabled();
+  const imageTransition = useImageViewerTransition();
 
   const deepLinkSignature = getChekiDeepLinkSignature(params);
 
@@ -459,7 +431,6 @@ export default function ChekiLibraryScreen() {
   const [viewerState, setViewerState] = useState<{
     selectedId: string;
     chekis: Cheki[];
-    transitionOrigin: FullscreenImageTransitionOrigin | null;
   } | null>(null);
   const isRecordMode = viewPreferences.browseMode === 'record';
   const appliedArtistIds = isRecordMode ? recordFilters.artistIds : itemFilters.artistIds;
@@ -1119,17 +1090,11 @@ export default function ChekiLibraryScreen() {
     </View>
   ), [colors.accent, openUnifiedCreate, selectedIds, isRecordMode, batchBusy]);
 
-  const openViewer = useCallback((
-    cheki: Cheki,
-    chekis: Cheki[],
-    transitionOrigin: FullscreenImageTransitionOrigin | null,
-  ) => {
-    setViewerState({
-      selectedId: cheki.id,
-      chekis,
-      transitionOrigin: reducedMotion ? null : transitionOrigin,
+  const openViewer = useCallback((cheki: Cheki, chekis: Cheki[]) => {
+    imageTransition.open({ id: cheki.id, photoUri: cheki.photo_uri }, () => {
+      setViewerState({ selectedId: cheki.id, chekis });
     });
-  }, [reducedMotion]);
+  }, [imageTransition.open]);
 
   const renderEmptyState = useCallback(() => (
     <View style={{ alignItems: 'center', paddingTop: 80 }}>
@@ -1259,6 +1224,7 @@ export default function ChekiLibraryScreen() {
             height={albumDisplayMode === 'original' ? chekiH : getChekiAlbumFrame(cheki.spec, chekiW, rowHeight).height}
             colors={colors}
             onOpen={openViewer}
+            transitionRef={imageTransition.sourceRef(cheki.id, cheki.photo_uri)}
             displayMode={albumDisplayMode}
           />
         ))}
@@ -1276,6 +1242,7 @@ export default function ChekiLibraryScreen() {
     eventMap,
     isDark,
     openViewer,
+    imageTransition.sourceRef,
     oshiArtistId,
     albumDisplayMode,
     viewPreferences.albumGrouping,
@@ -1376,7 +1343,7 @@ export default function ChekiLibraryScreen() {
           <BottomSheetAction label="取消" variant="secondary" disabled={batchBusy} onPress={() => setBatchDelete(false)} />
         </View>
       </BottomSheetDialog>
-      <ChekiViewerModal
+      <ChekiViewerModal oshiArtistId={oshiArtistId}
         visible={viewerState !== null}
         items={viewerItems}
         selectedId={viewerState?.selectedId ?? null}
@@ -1384,7 +1351,8 @@ export default function ChekiLibraryScreen() {
         onEdit={(item) => router.push(`/cheki/items/${item.itemId ?? item.id}/edit`)}
         onDelete={(item) => handleDeleteCheki(item.itemId ?? item.id)}
         onToggleFavorite={(item) => void handleToggleChekiFavorite(item)}
-        initialTransitionOrigin={viewerState?.transitionOrigin ?? null}
+        initialTransitionOrigin={imageTransition.initialOrigin}
+        getTransitionOrigin={imageTransition.getOrigin}
       />
 
       <FilterSheet

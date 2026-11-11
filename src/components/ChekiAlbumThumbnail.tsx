@@ -1,4 +1,6 @@
 import type { ImageInstance } from 'react-native';
+import { cacheImageSize, getCachedImageSize } from '../utils/imageTransition';
+import type { ImageTransitionRef } from '../utils/useImageViewerTransition';
 import { useEffect, useMemo, useState, type Ref } from 'react';
 import { Image, View } from 'react-native';
 import type { ChekiSpec } from '../domain/chekiSpec';
@@ -40,6 +42,7 @@ export function ChekiGridThumbnail({
   height,
   colors,
   imageRef,
+  transitionRef,
   variant,
   spec,
   landscapeRotation = 'original',
@@ -51,6 +54,7 @@ export function ChekiGridThumbnail({
   height: number;
   colors: ThemeColors;
   imageRef?: Ref<ImageInstance>;
+  transitionRef?: ImageTransitionRef;
   variant: 'portrait' | 'original';
   spec?: ChekiSpec;
   landscapeRotation?: ChekiLandscapeRotation;
@@ -66,7 +70,8 @@ export function ChekiGridThumbnail({
     uri: string;
     isLandscape: boolean;
   } | null>(() => {
-    const cached = imageLandscapeCache.get(uri);
+    const decodedSize = getCachedImageSize(uri);
+    const cached = imageLandscapeCache.get(uri) ?? (decodedSize ? isLandscapeImageSize(decodedSize.width, decodedSize.height) : undefined);
     return cached === undefined ? null : { uri, isLandscape: cached };
   });
   const cachedImageOrientation = imageLandscapeCache.get(uri);
@@ -80,7 +85,8 @@ export function ChekiGridThumbnail({
       return;
     }
 
-    const cached = imageLandscapeCache.get(uri);
+    const decodedSize = getCachedImageSize(uri);
+    const cached = imageLandscapeCache.get(uri) ?? (decodedSize ? isLandscapeImageSize(decodedSize.width, decodedSize.height) : undefined);
     if (cached !== undefined) {
       setResolvedImageOrientation({ uri, isLandscape: cached });
       return;
@@ -100,6 +106,7 @@ export function ChekiGridThumbnail({
     timeout = setTimeout(() => finish(false, false), IMAGE_ORIENTATION_RESOLVE_TIMEOUT_MS);
     Image.getSize(uri)
       .then(({ width: imageWidth, height: imageHeight }) => {
+        cacheImageSize(uri, { width: imageWidth, height: imageHeight });
         const isLandscape = isLandscapeImageSize(imageWidth, imageHeight);
         finish(isLandscape, true);
       })
@@ -120,6 +127,11 @@ export function ChekiGridThumbnail({
   });
   const isRotated = resolvedRotation !== 'original';
   const isRotationPending = shouldResolveLandscape && imageIsLandscape === null;
+  const setImageRef = (node: ImageInstance | null) => {
+    if (typeof imageRef === 'function') imageRef(node);
+    else if (imageRef) imageRef.current = node;
+    transitionRef?.(node, resolvedRotation === 'clockwise' ? 90 : resolvedRotation === 'counterclockwise' ? -90 : 0);
+  };
 
   useEffect(() => {
     onRotationChange?.(isRotated);
@@ -142,7 +154,8 @@ export function ChekiGridThumbnail({
           }}
         >
           <Image
-            ref={imageRef}
+            ref={setImageRef}
+            onLoad={(event) => cacheImageSize(uri, event.nativeEvent.source)}
             source={{ uri }}
             resizeMethod="resize"
             resizeMode="contain"
@@ -181,7 +194,8 @@ export function ChekiGridThumbnail({
       }}
     >
       <Image
-        ref={imageRef}
+        ref={setImageRef}
+        onLoad={(event) => cacheImageSize(uri, event.nativeEvent.source)}
         source={{ uri }}
         resizeMethod="resize"
         resizeMode="contain"

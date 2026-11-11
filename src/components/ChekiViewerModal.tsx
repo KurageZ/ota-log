@@ -1,11 +1,17 @@
+import { OshiAvatar } from './Oshi';
+import { resolveAvatarSource } from '../utils/avatarSource';
 import { ChekiItemTagLinks } from './ChekiItemTagLinks';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { router } from 'expo-router';
+import { AppIcon } from './AppIcon';
 import { formatDate } from '../utils/date';
+import { withAlpha } from '../utils/color';
 import { useAppTheme } from '../theme/appTheme';
 import { ChekiViewerItem } from '../types/chekiViewer';
 import { FullscreenImageViewer, type FullscreenImageTransitionOrigin } from './FullscreenImageViewer';
 import { getChekiSpecLabel } from '../domain/chekiSpec';
+import { ReadingContainer } from './adaptive/AppContainers';
 
 interface ChekiViewerModalProps {
   visible: boolean;
@@ -16,7 +22,9 @@ interface ChekiViewerModalProps {
   onDelete?: (item: ChekiViewerItem) => void;
   onToggleFavorite: (item: ChekiViewerItem) => void;
   showPrice?: boolean;
+  oshiArtistId?: string | null;
   initialTransitionOrigin?: FullscreenImageTransitionOrigin | null;
+  getTransitionOrigin?: (item: ChekiViewerItem, done: (origin: FullscreenImageTransitionOrigin | null) => void) => void;
 }
 
 function formatPrice(price: number | null): string {
@@ -25,131 +33,90 @@ function formatPrice(price: number | null): string {
   return `¥${price.toFixed(2)}`;
 }
 
-function DetailBlock({
+function DetailField({
   label,
   value,
-  labelColor,
   textColor,
-  backgroundColor,
-  multiline,
+  weight = 1,
 }: {
   label: string;
   value: string;
-  labelColor: string;
   textColor: string;
-  backgroundColor: string;
-  multiline?: boolean;
+  weight?: number;
 }) {
   return (
-    <View
-      style={{
-        borderRadius: 14,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        backgroundColor,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 11,
-          fontWeight: '700',
-          letterSpacing: 0.4,
-          color: labelColor,
-        }}
-      >
-        {label}
-      </Text>
-      <Text
-        style={{
-          marginTop: 8,
-          fontSize: multiline ? 14 : 15,
-          lineHeight: multiline ? 22 : 20,
-          fontWeight: multiline ? '500' : '700',
-          color: textColor,
-        }}
-      >
-        {value}
-      </Text>
+    <View style={{ flex: weight, gap: 5 }}>
+      <Text style={{ color: textColor, fontSize: 12 }}>{label}</Text>
+      <Text style={{ color: textColor, fontSize: 14, lineHeight: 19, fontWeight: '600' }}>{value}</Text>
     </View>
   );
 }
 
-function ChekiDetails({ item, showPrice, onNavigate }: { item: ChekiViewerItem; showPrice: boolean; onNavigate: () => void }) {
-  const { colors } = useAppTheme();
-  const detailBlockBackgroundColor = 'rgba(255,255,255,0.07)';
-  const detailLabelColor = 'rgba(255,255,255,0.66)';
+function ChekiDetails({ item, showPrice, onNavigate, onSummaryHeightChange, oshiArtistId }: {
+  item: ChekiViewerItem;
+  showPrice: boolean;
+  onNavigate: () => void;
+  onSummaryHeightChange: (height: number) => void;
+  oshiArtistId?: string | null;
+}) {
+  const { colors, isDark } = useAppTheme();
+  const textColor = isDark ? colors.white : colors.text;
   const dateText = item.date ? formatDate(item.date) : '日期未填写';
-  const eventTitle = item.eventTitle ?? '未关联活动';
+  const artistId = item.artistId;
   const artistName = item.artistName ?? '未关联艺人';
-  const notesText = item.notes?.trim() ? item.notes.trim() : '暂无备注';
+  const notesText = item.notes?.trim();
 
   return (
-    <View style={{ gap: 12 }}>
-      <ChekiItemTagLinks itemId={item.itemId ?? item.id} onNavigate={onNavigate} />
-      {item.side ? (
-        <DetailBlock
-          label="图片"
-          value={item.side === 'front' ? '正面' : '背面'}
-          labelColor={detailLabelColor}
-          textColor={colors.white}
-          backgroundColor={detailBlockBackgroundColor}
-        />
-      ) : null}
-      {item.spec ? (
-        <DetailBlock
-          label="规格"
-          value={getChekiSpecLabel(item.spec)}
-          labelColor={detailLabelColor}
-          textColor={colors.white}
-          backgroundColor={detailBlockBackgroundColor}
-        />
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <DetailBlock
-            label="日期"
-            value={dateText}
-            labelColor={detailLabelColor}
-            textColor={colors.white}
-            backgroundColor={detailBlockBackgroundColor}
-          />
+    <ReadingContainer style={{ gap: 20 }}>
+      <View
+        testID="cheki-details-summary"
+        onLayout={({ nativeEvent }) => onSummaryHeightChange(nativeEvent.layout.height)}
+        style={{ gap: 16 }}
+      >
+        <TouchableOpacity
+          disabled={artistId == null}
+          accessibilityRole={artistId != null ? 'link' : undefined}
+          accessibilityLabel={artistId != null ? `查看艺人 ${artistName}` : undefined}
+          onPress={artistId != null ? () => {
+            onNavigate();
+            router.navigate(`/artists/${artistId}`);
+          } : undefined}
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+        >
+          <OshiAvatar source={resolveAvatarSource(item.artistAvatarUri ?? null)} size={44}
+            isOshi={artistId != null && artistId === oshiArtistId} name={item.artistName} />
+          <Text style={{ flex: 1, color: textColor, fontSize: 18, lineHeight: 24, fontWeight: '700' }}>{artistName}</Text>
+          {artistId != null ? <AppIcon name="disclosure" variant="forward" size={16} color={textColor} /> : null}
+        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 16 }}>
+          <DetailField label="日期" value={dateText} textColor={textColor} weight={1.4} />
+          <DetailField label="规格" value={item.spec ? getChekiSpecLabel(item.spec) : '未记录'} textColor={textColor} />
+          {showPrice ? <DetailField label="单价" value={formatPrice(item.price)} textColor={textColor} /> : null}
         </View>
-        {showPrice ? (
-          <View style={{ flex: 1 }}>
-            <DetailBlock
-              label="价格"
-              value={formatPrice(item.price)}
-              labelColor={detailLabelColor}
-              textColor={colors.white}
-              backgroundColor={detailBlockBackgroundColor}
-            />
+        {item.eventTitle ? (
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+            <Text style={{ color: textColor, fontSize: 12 }}>活动</Text>
+            <Text style={{ flex: 1, color: textColor, fontSize: 14, lineHeight: 20 }}>{item.eventTitle}</Text>
           </View>
         ) : null}
+        <ChekiItemTagLinks itemId={item.itemId ?? item.id} onNavigate={onNavigate} />
+        <TouchableOpacity
+          accessibilityRole="link"
+          accessibilityLabel="查看所属记录"
+          onPress={() => { onNavigate(); router.navigate(`/cheki/records/${item.recordId}`); }}
+          style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(textColor, 0.3), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
+        >
+          <Text style={{ flexShrink: 1, color: textColor, fontSize: 14, fontWeight: '700' }}>查看所属记录</Text>
+          <AppIcon name="disclosure" variant="forward" size={16} color={textColor} />
+        </TouchableOpacity>
       </View>
-      <DetailBlock
-        label="艺人"
-        value={artistName}
-        labelColor={detailLabelColor}
-        textColor={colors.white}
-        backgroundColor={detailBlockBackgroundColor}
-      />
-      <DetailBlock
-        label="活动"
-        value={eventTitle}
-        labelColor={detailLabelColor}
-        textColor={colors.white}
-        backgroundColor={detailBlockBackgroundColor}
-        multiline
-      />
-      <DetailBlock
-        label="备注"
-        value={notesText}
-        labelColor={detailLabelColor}
-        textColor={colors.white}
-        backgroundColor={detailBlockBackgroundColor}
-        multiline
-      />
-    </View>
+      {notesText ? (
+        <View testID="cheki-details-notes" style={{ borderTopWidth: 1, borderTopColor: withAlpha(textColor, 0.2), paddingTop: 12, gap: 8 }}>
+          <Text accessibilityRole="header" style={{ color: textColor, fontSize: 13, fontWeight: '700' }}>备注</Text>
+          <Text style={{ color: textColor, fontSize: 14, lineHeight: 21 }}>{notesText}</Text>
+        </View>
+      ) : null}
+    </ReadingContainer>
   );
 }
 
@@ -162,7 +129,9 @@ export function ChekiViewerModal({
   onDelete,
   onToggleFavorite,
   showPrice = true,
+  oshiArtistId,
   initialTransitionOrigin,
+  getTransitionOrigin,
 }: ChekiViewerModalProps) {
   return (
     <FullscreenImageViewer
@@ -191,10 +160,16 @@ export function ChekiViewerModal({
         }
         return null;
       }}
+      getSideLabel={(item) => item.side === 'back' ? '背面' : '正面'}
       getAlternateActionLabel={(item) => item.side === 'back' ? '查看正面' : '查看背面'}
       getDetailSummary={(item) => item.date ? formatDate(item.date) : '日期未填写'}
-      renderDetails={(item) => <ChekiDetails item={item} showPrice={showPrice} onNavigate={onClose} />}
+      hasAdditionalDetails={(item) => Boolean(item.notes?.trim())}
+      renderDetails={(item, onSummaryHeightChange) => (
+        <ChekiDetails oshiArtistId={oshiArtistId} item={item} showPrice={showPrice}
+          onNavigate={onClose} onSummaryHeightChange={onSummaryHeightChange} />
+      )}
       initialTransitionOrigin={initialTransitionOrigin}
+      getTransitionOrigin={getTransitionOrigin}
     />
   );
 }

@@ -1,4 +1,3 @@
-import { withAlpha } from '../utils/color';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -12,19 +11,26 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { BottomSheet, Host, RNHostView } from '@expo/ui';
+import { BottomSheet as ExpandableBottomSheet } from '@expo/ui/community/bottom-sheet';
+import { MenuView } from '@expo/ui/community/menu';
 import ImageViewing from 'react-native-image-viewing';
+import Reanimated, { cancelAnimation, Easing as UIEasing, interpolate, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { cacheImageSize, getCachedImageSize } from '../utils/imageTransition';
 import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from './AppIcon';
 import { useAppTheme } from '../theme/appTheme';
+import { withAlpha } from '../utils/color';
 import { useReducedMotionEnabled } from '../utils/useReducedMotionEnabled';
 
 const HEADER_HEIGHT = 64;
 const COLLAPSED_PILL_HEIGHT = 44;
-const FOOTER_ACTION_GAP = 12;
-const FOOTER_ACTION_HEIGHT = 40;
 const CONTROLS_ANIMATION_DURATION_MS = 180;
 const OPEN_TRANSITION_DURATION_MS = 220;
-const OPEN_TRANSITION_FALLBACK_MS = 1000;
+const OPEN_TRANSITION_FALLBACK_MS = 400;
+const DETAILS_VERTICAL_PADDING = 20;
+const INITIAL_DETAILS_SUMMARY_HEIGHT = 172;
 
 export interface FullscreenImageItem {
   id: string;
@@ -37,6 +43,8 @@ export interface FullscreenImageTransitionOrigin {
   width: number;
   height: number;
   borderRadius?: number;
+  imageSize?: { width: number; height: number };
+  rotation?: number;
 }
 
 interface FullscreenImageTransitionRect {
@@ -73,9 +81,12 @@ interface FullscreenImageViewerProps<T extends FullscreenImageItem> {
   onToggleFavorite?: (item: T) => void;
   getAlternateItem?: (item: T) => T | null;
   getAlternateActionLabel?: (item: T) => string;
+  getSideLabel?: (item: T) => string;
   getDetailSummary?: (item: T) => string;
-  renderDetails?: (item: T) => React.ReactNode;
+  hasAdditionalDetails?: (item: T) => boolean;
+  renderDetails?: (item: T, onSummaryHeightChange: (height: number) => void) => React.ReactNode;
   initialTransitionOrigin?: FullscreenImageTransitionOrigin | null;
+  getTransitionOrigin?: (item: T, done: (origin: FullscreenImageTransitionOrigin | null) => void) => void;
 }
 
 type IndexComponentProps = {
@@ -121,6 +132,7 @@ function HeaderButton({
 
 function FavoriteHeaderButton({
   isFavorite,
+  reducedMotion,
   accessibilityLabel,
   color,
   onPress,
@@ -128,13 +140,13 @@ function FavoriteHeaderButton({
   pressedBackgroundColor,
 }: {
   isFavorite: boolean;
+  reducedMotion: boolean;
   accessibilityLabel: string;
   color: string;
   onPress: () => void;
   restBackgroundColor: string;
   pressedBackgroundColor: string;
 }) {
-  const reducedMotion = useReducedMotionEnabled();
   const popScale = useRef(new Animated.Value(1)).current;
   const popOpacity = useRef(new Animated.Value(1)).current;
 
@@ -200,17 +212,23 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   onToggleFavorite,
   getAlternateItem,
   getAlternateActionLabel,
+  getSideLabel,
   getDetailSummary,
+  hasAdditionalDetails,
   renderDetails,
-  initialTransitionOrigin,
+  initialTransitionOrigin: requestedTransitionOrigin,
+  getTransitionOrigin,
 }: FullscreenImageViewerProps<T>) {
+  const reducedMotion = useReducedMotionEnabled(useReducedMotion());
+  const initialTransitionOrigin = reducedMotion ? null : requestedTransitionOrigin;
   const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showingAlternate, setShowingAlternate] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [detailsSummaryHeight, setDetailsSummaryHeight] = useState(INITIAL_DETAILS_SUMMARY_HEIGHT);
   const [transitionOrigin, setTransitionOrigin] = useState<FullscreenImageTransitionOrigin | null>(null);
   const [transitionTargetRect, setTransitionTargetRect] = useState<FullscreenImageTransitionRect | null>(null);
   const [transitionActive, setTransitionActive] = useState(false);
@@ -218,7 +236,10 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   const [viewerContentLoaded, setViewerContentLoaded] = useState(false);
   const [transitionCoverLoaded, setTransitionCoverLoaded] = useState(false);
   const controlsAnimation = useRef(new Animated.Value(1)).current;
-  const transitionAnimation = useRef(new Animated.Value(0)).current;
+  const transitionAnimation = useSharedValue(0);
+  const [closing, setClosing] = useState<{ item: T; origin: FullscreenImageTransitionOrigin | null } | null>(null);
+  const closeRequestedRef = useRef(false);
+  const closeFinishedRef = useRef(false);
   const openingRequestRef = useRef<{
     origin: FullscreenImageTransitionOrigin;
     index: number;
@@ -268,7 +289,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     setControlsVisible(!opensWithTransition);
     controlsAnimation.setValue(opensWithTransition ? 0 : 1);
     setDetailsExpanded(false);
-  }, [clampIndex, controlsAnimation, initialTransitionOrigin, items.length, selectedIndex, visible]);
+  }, [clampIndex, controlsAnimation, requestedTransitionOrigin, items.length, selectedIndex, visible]);
 
   useEffect(() => {
     if (!visible || items.length === 0) return;
@@ -290,11 +311,11 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   useEffect(() => {
     Animated.timing(controlsAnimation, {
       toValue: controlsVisible ? 1 : 0,
-      duration: CONTROLS_ANIMATION_DURATION_MS,
+      duration: reducedMotion ? 0 : CONTROLS_ANIMATION_DURATION_MS,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [controlsAnimation, controlsVisible]);
+  }, [controlsAnimation, controlsVisible, reducedMotion]);
 
   const currentItem = displayItems[clampIndex(currentIndex)] ?? null;
   const hasDetails = Boolean(getDetailSummary && renderDetails);
@@ -305,19 +326,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   const modalBottomInset = Platform.OS === 'ios'
     ? initialWindowMetrics?.insets.bottom ?? insets.bottom
     : insets.bottom;
-  const expandedSheetHeight = Math.min(
-    Math.max(300, screenHeight * 0.46),
-    screenHeight
-      - modalTopInset
-      - modalBottomInset
-      - HEADER_HEIGHT
-      - FOOTER_ACTION_GAP
-      - FOOTER_ACTION_HEIGHT
-      - 40,
-  );
   const sheetBackgroundColor = 'rgba(17,24,39,0.88)';
-  const sheetBorderColor = 'rgba(255,255,255,0.10)';
-  const detailLabelColor = 'rgba(255,255,255,0.66)';
   const footerBottomPadding = Platform.OS === 'ios'
     ? Math.max(modalBottomInset - 8, 8)
     : modalBottomInset + 12;
@@ -326,64 +335,87 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       ? normalizeSourceOriginForModal(initialTransitionOrigin)
       : null
   ), [initialTransitionOrigin, visible]);
-  const activeTransitionOrigin = transitionOrigin ?? initialTransitionOriginForModal;
+  const activeTransitionOrigin = closing ? (reducedMotion ? null : closing.origin) : transitionOrigin ?? initialTransitionOriginForModal;
   const headerAnimatedStyle = useMemo(() => ({
     opacity: controlsAnimation,
     transform: [{
       translateY: controlsAnimation.interpolate({
         inputRange: [0, 1],
-        outputRange: [-14, 0],
+        outputRange: [reducedMotion ? 0 : -14, 0],
       }),
     }],
-  }), [controlsAnimation]);
+  }), [controlsAnimation, reducedMotion]);
   const footerAnimatedStyle = useMemo(() => ({
     opacity: controlsAnimation,
     transform: [{
       translateY: controlsAnimation.interpolate({
         inputRange: [0, 1],
-        outputRange: [18, 0],
+        outputRange: [reducedMotion ? 0 : 18, 0],
       }),
     }],
-  }), [controlsAnimation]);
+  }), [controlsAnimation, reducedMotion]);
   const transitionTarget = transitionTargetRect ?? activeTransitionOrigin;
-  const transitionAnimatedStyle = useMemo(() => {
-    if (!activeTransitionOrigin || !transitionTarget) return null;
-
+  // The photo keeps one full-size layout. Only its transform runs each frame on the UI runtime.
+  const transitionAnimatedStyle = useAnimatedStyle(() => {
+    if (!transitionTarget) return {};
+    const progress = transitionAnimation.get();
+    const origin = activeTransitionOrigin;
+    const rotation = origin?.rotation ?? 0;
+    const rotated = Math.abs(rotation) === 90;
+    const sourceScale = origin ? origin.width / (rotated ? transitionTarget.height : transitionTarget.width) : 1;
+    const scale = interpolate(progress, [0, 1], [sourceScale, 1]);
     return {
-      left: transitionAnimation.interpolate({
-        inputRange: [0, 1],
-        outputRange: [activeTransitionOrigin.x, transitionTarget.x],
-      }),
-      top: transitionAnimation.interpolate({
-        inputRange: [0, 1],
-        outputRange: [activeTransitionOrigin.y, transitionTarget.y],
-      }),
-      width: transitionAnimation.interpolate({
-        inputRange: [0, 1],
-        outputRange: [activeTransitionOrigin.width, transitionTarget.width],
-      }),
-      height: transitionAnimation.interpolate({
-        inputRange: [0, 1],
-        outputRange: [activeTransitionOrigin.height, transitionTarget.height],
-      }),
-      borderRadius: transitionAnimation.interpolate({
-        inputRange: [0, 1],
-        outputRange: [activeTransitionOrigin.borderRadius ?? 10, 6],
-      }),
+      opacity: closing && !origin ? progress : 1,
+      borderRadius: interpolate(progress, [0, 1], [origin?.borderRadius ?? 0, 0]) / scale,
+      transform: [
+        { translateX: interpolate(progress, [0, 1], [origin ? origin.x + origin.width / 2 - transitionTarget.x - transitionTarget.width / 2 : 0, 0]) },
+        { translateY: interpolate(progress, [0, 1], [origin ? origin.y + origin.height / 2 - transitionTarget.y - transitionTarget.height / 2 : 0, 0]) },
+        { scale },
+        { rotate: `${interpolate(progress, [0, 1], [rotation, 0])}deg` },
+      ],
     };
-  }, [activeTransitionOrigin, transitionAnimation, transitionTarget]);
-  const transitionBackdropStyle = useMemo(() => ({
-    opacity: transitionAnimation.interpolate({
-      inputRange: [0, 0.92, 1],
-      outputRange: [0, 0, 1],
-    }),
-  }), [transitionAnimation]);
+  });
+  const transitionBackdropStyle = useAnimatedStyle(() => ({ opacity: transitionAnimation.get() }));
   const openingWithTransition = Boolean(initialTransitionOrigin);
-  const showOpeningTransition = openingWithTransition && (transitionActive || transitionOrigin === null);
-  const transitionItem = items[clampIndex(selectedIndex)] ?? currentItem;
+  const showOpeningTransition = closing !== null || (openingWithTransition && (transitionActive || (!transitionReady && transitionOrigin === null)));
+  const transitionItem = closing?.item ?? items[clampIndex(selectedIndex)] ?? currentItem;
+
+  const finishClose = useCallback(() => {
+    if (closeFinishedRef.current) return;
+    closeFinishedRef.current = true;
+    onCloseRef.current();
+  }, []);
+  const handleClose = useCallback(() => {
+    if (closeRequestedRef.current || !currentItem) return;
+    closeRequestedRef.current = true;
+    const closeToOrigin = (origin: FullscreenImageTransitionOrigin | null) => {
+      if (!visible) return;
+      const source = !reducedMotion && origin ? normalizeSourceOriginForModal(origin) : null;
+      const size = origin?.imageSize ?? getCachedImageSize(currentItem.photoUri);
+      const scale = size ? Math.min(screenWidth / size.width, screenHeight / size.height) : 1;
+      const width = size ? size.width * scale : screenWidth;
+      const height = size ? size.height * scale : screenHeight;
+      setTransitionActive(false);
+      setTransitionTargetRect({ x: (screenWidth - width) / 2, y: (screenHeight - height) / 2, width, height });
+      setTransitionCoverLoaded(false);
+      setControlsVisible(false);
+      transitionAnimation.set(1);
+      setClosing({ item: currentItem, origin: source });
+    };
+    if (getTransitionOrigin && !reducedMotion) getTransitionOrigin(currentItem, closeToOrigin);
+    else closeToOrigin(null);
+  }, [currentItem, getTransitionOrigin, reducedMotion, screenHeight, screenWidth, transitionAnimation, visible]);
+
   useEffect(() => {
+    if (!visible) { setClosing(null); closeRequestedRef.current = false; closeFinishedRef.current = false; }
+  }, [visible, closing]);
+
+  useEffect(() => {
+    if (closing) return;
     if (!visible || !initialTransitionOrigin || items.length === 0) {
-      openingRequestRef.current = null;
+      openingRequestRef.current = visible && requestedTransitionOrigin
+        ? { origin: requestedTransitionOrigin, index: selectedIndex }
+        : null;
       setTransitionActive(false);
       setTransitionReady(false);
       setTransitionOrigin(null);
@@ -392,7 +424,8 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       if (!visible || items.length === 0) {
         setViewerContentLoaded(false);
       }
-      transitionAnimation.setValue(0);
+      transitionAnimation.set(0);
+      if (visible) setControlsVisible(true);
       return;
     }
 
@@ -441,7 +474,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     setTransitionReady(false);
     setViewerContentLoaded(false);
     setTransitionCoverLoaded(false);
-    transitionAnimation.setValue(0);
+    transitionAnimation.set(0);
 
     const setFallbackTarget = () => {
       if (!cancelled) {
@@ -457,11 +490,18 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       };
     }
 
+    const knownSize = initialTransitionOrigin.imageSize ?? getCachedImageSize(item.photoUri);
+    if (knownSize) {
+      setTransitionTargetRect(buildTargetRect(knownSize.width, knownSize.height));
+      return () => { cancelled = true; };
+    }
+
     Image.getSizeWithHeaders(
       item.photoUri,
       {},
       (imageWidth, imageHeight) => {
         if (!cancelled) {
+          cacheImageSize(item.photoUri, { width: imageWidth, height: imageHeight });
           const imageTarget = buildTargetRect(imageWidth, imageHeight);
           setTransitionTargetRect(imageTarget);
         }
@@ -475,12 +515,14 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
   }, [
     clampIndex,
     initialTransitionOrigin,
+    requestedTransitionOrigin,
     items.length,
     selectedIndex,
     screenWidth,
     screenHeight,
     transitionAnimation,
     visible,
+    closing,
   ]);
 
   const handleTransitionCoverLoad = useCallback(() => {
@@ -491,33 +533,18 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     setTransitionCoverLoaded(true);
   }, []);
 
+  const finishOpening = useCallback(() => setTransitionReady(true), []);
   useEffect(() => {
-    if (!visible || !transitionActive || !transitionTargetRect || !transitionCoverLoaded) return;
-
-    transitionAnimation.setValue(0);
-    const animation = Animated.timing(transitionAnimation, {
-      toValue: 1,
-      duration: OPEN_TRANSITION_DURATION_MS,
-      easing: Easing.out(Easing.poly(4)),
-      useNativeDriver: false,
-    });
-
-    animation.start(({ finished }) => {
-      if (finished) {
-        setTransitionReady(true);
-      }
-    });
-
-    return () => {
-      animation.stop();
-    };
-  }, [
-    transitionActive,
-    transitionAnimation,
-    transitionCoverLoaded,
-    transitionTargetRect,
-    visible,
-  ]);
+    if (!visible || !transitionCoverLoaded || (!closing && (!transitionActive || !transitionTargetRect))) return;
+    transitionAnimation.set(withTiming(closing ? 0 : 1, {
+      duration: closing ? (reducedMotion ? 120 : 180) : OPEN_TRANSITION_DURATION_MS,
+      easing: UIEasing.bezier(0.23, 1, 0.32, 1),
+      reduceMotion: ReduceMotion.Never,
+    }, (finished) => {
+      if (finished) scheduleOnRN(closing ? finishClose : finishOpening);
+    }));
+    return () => cancelAnimation(transitionAnimation);
+  }, [closing, finishClose, finishOpening, reducedMotion, transitionActive, transitionAnimation, transitionCoverLoaded, transitionTargetRect, visible]);
 
   useEffect(() => {
     if (!visible || !transitionActive || !transitionReady || !viewerContentLoaded) return;
@@ -537,6 +564,12 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     return () => clearTimeout(timeout);
   }, [initialTransitionOrigin, transitionActive, visible]);
 
+  useEffect(() => {
+    if (!visible || !closing) return;
+    const timeout = setTimeout(finishClose, OPEN_TRANSITION_FALLBACK_MS);
+    return () => clearTimeout(timeout);
+  }, [closing, finishClose, visible]);
+
   const HeaderComponent = useCallback(({ imageIndex }: IndexComponentProps) => {
     const item = displayItems[clampIndex(imageIndex)] ?? null;
     const nextAlternateItem = item ? getAlternateItem?.(item) ?? null : null;
@@ -545,7 +578,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       <>
         {showOpeningTransition && transitionAnimatedStyle && transitionItem ? (
           <View
-            testID="image-opening-transition"
+            testID={closing ? "image-closing-transition" : "image-opening-transition"}
             pointerEvents="none"
             style={{
               position: 'absolute',
@@ -555,31 +588,25 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
               height: screenHeight,
             }}
           >
-            <Animated.View
-              style={{
-                position: 'absolute',
-                inset: 0,
-                backgroundColor: '#000000',
-                ...transitionBackdropStyle,
-              }}
+            <Reanimated.View
+              style={[{ position: 'absolute', inset: 0, backgroundColor: '#000000' }, transitionBackdropStyle]}
             />
-            <Animated.View
-              style={{
-                position: 'absolute',
-                overflow: 'hidden',
-                backgroundColor: transitionCoverLoaded ? '#000000' : 'transparent',
-                ...transitionAnimatedStyle,
-              }}
+            <Reanimated.View
+              style={[{
+                position: 'absolute', overflow: 'hidden',
+                left: transitionTarget?.x, top: transitionTarget?.y,
+                width: transitionTarget?.width, height: transitionTarget?.height,
+              }, transitionAnimatedStyle]}
             >
               <Image
                 source={{ uri: transitionItem.photoUri }}
-                resizeMode="cover"
+                resizeMode="contain"
                 fadeDuration={0}
                 onLoad={handleTransitionCoverLoad}
                 onError={handleTransitionCoverError}
                 style={{ width: '100%', height: '100%' }}
               />
-            </Animated.View>
+            </Reanimated.View>
           </View>
         ) : null}
 
@@ -623,29 +650,29 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
             icon="close"
             accessibilityLabel="关闭图片查看"
             color={colors.white}
-            onPress={onClose}
+            onPress={handleClose}
             restBackgroundColor={colors.heroDecorWeak}
             pressedBackgroundColor={colors.heroDecor}
           />
           <View style={{ flex: 1 }} />
-          {item && (nextAlternateItem || onToggleFavorite || onEdit) ? (
+          {item && (nextAlternateItem || onToggleFavorite || onEdit || onDelete) ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {nextAlternateItem ? (
-                <HeaderButton
-                  icon="swap"
+                <Pressable
+                  accessibilityRole="button"
                   accessibilityLabel={getAlternateActionLabel?.(item) ?? '查看关联图片'}
-                  color={colors.white}
-                  onPress={() => {
-                    setShowingAlternate((current) => !current);
-                    setDetailsExpanded(false);
-                  }}
-                  restBackgroundColor={colors.heroDecorWeak}
-                  pressedBackgroundColor={colors.heroDecor}
-                />
+                  onPress={() => { setShowingAlternate((current) => !current); setDetailsExpanded(false); }}
+                  style={({ pressed }) => ({ minWidth: 44, height: 44, paddingHorizontal: 10,
+                    borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: pressed ? colors.heroDecor : colors.heroDecorWeak })}
+                >
+                  <Text style={{ color: colors.white, fontSize: 13, fontWeight: '600' }}>{getSideLabel?.(item) ?? '翻面'}</Text>
+                </Pressable>
               ) : null}
               {onToggleFavorite ? (
                 <FavoriteHeaderButton
                   isFavorite={isFavorite?.(item) ?? false}
+                  reducedMotion={reducedMotion}
                   accessibilityLabel={isFavorite?.(item) ? '取消收藏这张拍立得' : '收藏这张拍立得'}
                   color={isFavorite?.(item) ? colors.danger : colors.white}
                   onPress={() => onToggleFavorite(item)}
@@ -653,15 +680,24 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
                   pressedBackgroundColor={colors.heroDecor}
                 />
               ) : null}
-              {onEdit ? (
-                <HeaderButton
-                  icon="edit"
-                  accessibilityLabel="编辑图片"
-                  color={colors.white}
-                  onPress={() => onEdit(item)}
-                  restBackgroundColor={colors.heroDecorWeak}
-                  pressedBackgroundColor={colors.heroDecor}
-                />
+              {onEdit || onDelete ? (
+                <MenuView
+                  testID="image-viewer-more-menu"
+                  colorScheme={isDark ? 'dark' : 'light'}
+                  actions={[
+                    ...(onEdit ? [{ id: 'edit', title: '编辑' }] : []),
+                    ...(onDelete ? [{ id: 'delete', title: '删除', attributes: { destructive: true } }] : []),
+                  ]}
+                  onPressAction={({ nativeEvent }) => {
+                    if (nativeEvent.event === 'edit') onEdit?.(item);
+                    if (nativeEvent.event === 'delete') onDelete?.(item);
+                  }}
+                >
+                  <View accessibilityRole="button" accessibilityLabel="更多操作"
+                    style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.heroDecorWeak }}>
+                    <AppIcon name="more" size={20} color={colors.white} />
+                  </View>
+                </MenuView>
               ) : null}
             </View>
           ) : <View style={{ width: 40, height: 40 }} />}
@@ -677,6 +713,7 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     colors.danger,
     colors.white,
     getAlternateActionLabel,
+  getSideLabel,
     getAlternateItem,
     headerAnimatedStyle,
     handleTransitionCoverError,
@@ -684,7 +721,10 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     modalTopInset,
     displayItems,
     isFavorite,
-    onClose,
+    isDark,
+    handleClose,
+    reducedMotion,
+    closing,
     onDelete,
     onEdit,
     onToggleFavorite,
@@ -695,11 +735,29 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     transitionBackdropStyle,
     transitionCoverLoaded,
     transitionItem,
+    transitionTarget,
   ]);
 
   const FooterComponent = useCallback(({ imageIndex }: IndexComponentProps) => {
     const item = displayItems[clampIndex(imageIndex)] ?? null;
     if (!item) return null;
+
+    const compactDetailsHeight = Math.min(
+      Math.ceil(detailsSummaryHeight) + DETAILS_VERTICAL_PADDING * 2,
+      Math.floor(screenHeight * 0.62),
+    );
+    const canExpandDetails = hasAdditionalDetails?.(item);
+    const detailsBackgroundColor = withAlpha(colors.card, 0.2);
+    const detailsContent = detailsExpanded && renderDetails ? (
+      <ScrollView
+        testID="image-viewer-details-scroll"
+        style={canExpandDetails ? { flex: 1 } : { height: compactDetailsHeight, flexGrow: 0 }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingVertical: DETAILS_VERTICAL_PADDING, paddingHorizontal: 8 }}
+      >
+        {renderDetails(item, setDetailsSummaryHeight)}
+      </ScrollView>
+    ) : null;
 
     return (
       <View
@@ -715,27 +773,22 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
         {hasDetails && getDetailSummary && renderDetails ? (
           <Animated.View
             style={{
-              width: detailsExpanded ? '100%' : undefined,
-              minWidth: detailsExpanded ? undefined : 160,
-              maxWidth: detailsExpanded ? undefined : '88%',
-              height: detailsExpanded ? expandedSheetHeight : undefined,
-              maxHeight: detailsExpanded ? expandedSheetHeight : COLLAPSED_PILL_HEIGHT,
-              borderRadius: detailsExpanded ? 24 : 999,
+              minWidth: 160,
+              maxWidth: '88%',
+              borderRadius: 999,
               overflow: 'hidden',
               backgroundColor: sheetBackgroundColor,
-              borderWidth: 1,
-              borderColor: sheetBorderColor,
-              ...Platform.select({
-                android: { elevation: 10 },
-                default: { boxShadow: `0 12px 22px ${withAlpha(colors.shadow, 0.24)}` },
-              }),
               ...footerAnimatedStyle,
               opacity: showOpeningTransition ? 0 : footerAnimatedStyle.opacity,
             }}
           >
             <Pressable
-              onPress={() => setDetailsExpanded((expanded) => !expanded)}
-              accessibilityLabel={detailsExpanded ? '收起图片信息' : '展开图片信息'}
+              onPress={() => {
+                setDetailsSummaryHeight(INITIAL_DETAILS_SUMMARY_HEIGHT);
+                setDetailsExpanded(true);
+              }}
+              accessibilityLabel="展开图片信息"
+              accessibilityState={{ expanded: detailsExpanded }}
               accessibilityRole="button"
               style={({ pressed }) => ({
                 minHeight: COLLAPSED_PILL_HEIGHT,
@@ -762,24 +815,13 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
               </Text>
               <AppIcon
                 name="disclosure"
-                variant={detailsExpanded ? 'down' : 'up'}
+                variant="up"
                 size={14}
-                color={detailLabelColor}
+                color={colors.heroEyebrow}
               />
             </Pressable>
 
-            {detailsExpanded ? (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                nestedScrollEnabled
-                contentContainerStyle={{
-                  paddingHorizontal: 16,
-                  paddingBottom: modalBottomInset + 18,
-                }}
-              >
-                {renderDetails(item)}
-              </ScrollView>
-            ) : null}
+
           </Animated.View>
         ) : null}
 
@@ -799,36 +841,27 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
             </Pressable>
           </Animated.View>
         ) : null}
-        {onDelete ? (
-          <Animated.View
-            testID="image-viewer-delete-action"
-            style={{
-              ...(detailsExpanded && hasDetails
-                ? {
-                  width: '100%',
-                  height: FOOTER_ACTION_HEIGHT,
-                  marginTop: FOOTER_ACTION_GAP,
-                  alignItems: 'flex-end' as const,
-                }
-                : {
-                  position: 'absolute' as const,
-                  right: 16,
-                  bottom: footerBottomPadding,
-                }),
-              ...footerAnimatedStyle,
-              opacity: showOpeningTransition ? 0 : footerAnimatedStyle.opacity,
-            }}
+        {hasDetails && (canExpandDetails ? (
+          <ExpandableBottomSheet
+            index={detailsExpanded ? 0 : -1}
+            snapPoints={[compactDetailsHeight, '100%']}
+            enableDynamicSizing={false}
+            enablePanDownToClose
+            onClose={() => setDetailsExpanded(false)}
+            backgroundStyle={{ backgroundColor: detailsBackgroundColor }}
           >
-            <HeaderButton
-              icon="trash"
-              accessibilityLabel="删除图片"
-              color={colors.danger}
-              onPress={() => onDelete(item)}
-              restBackgroundColor={colors.dangerSoft}
-              pressedBackgroundColor={colors.dangerBorder}
-            />
-          </Animated.View>
-        ) : null}
+            {detailsContent}
+          </ExpandableBottomSheet>
+        ) : (
+          <Host colorScheme={isDark ? 'dark' : 'light'} style={{ position: 'absolute', width: screenWidth }} pointerEvents="box-none">
+            <BottomSheet isPresented={detailsExpanded} onDismiss={() => setDetailsExpanded(false)}
+              containerColor={detailsBackgroundColor} contentPadding={0}>
+              <RNHostView matchContents={{ vertical: true }}>
+                <View style={{ width: '100%' }}>{detailsContent}</View>
+              </RNHostView>
+            </BottomSheet>
+          </Host>
+        ))}
       </View>
     );
   }, [
@@ -839,22 +872,28 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
     colors.dangerSoft,
     colors.shadow,
     colors.white,
-    detailLabelColor,
     detailsExpanded,
-    expandedSheetHeight,
+    detailsSummaryHeight,
     footerAnimatedStyle,
     footerBottomPadding,
     footerAction,
     getDetailSummary,
+    hasAdditionalDetails,
     hasDetails,
     displayItems,
-    modalBottomInset,
     onDelete,
     renderDetails,
     sheetBackgroundColor,
-    sheetBorderColor,
+    isDark,
+    screenWidth,
+    screenHeight,
+    colors.card,
     showOpeningTransition,
   ]);
+
+  const footerRenderer = useRef(FooterComponent);
+  footerRenderer.current = FooterComponent;
+  const StableFooter = useCallback((props: IndexComponentProps) => footerRenderer.current(props), []);
 
   if (!visible || images.length === 0 || !currentItem) {
     return null;
@@ -865,20 +904,22 @@ export function FullscreenImageViewer<T extends FullscreenImageItem>({
       images={images}
       imageIndex={selectedIndex}
       visible={visible}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
+      onSwipeClose={onClose}
       onImageIndexChange={handleImageIndexChange}
       onImageLoad={handleViewerImageLoad}
+      onTap={() => { if (!showOpeningTransition && !detailsExpanded) setControlsVisible((current) => !current); }}
       imageHidden={showOpeningTransition}
       keyExtractor={(_, index) => {
         const item = displayItems[index];
         return item ? `${item.id}:${item.photoUri}` : String(index);
       }}
       HeaderComponent={HeaderComponent}
-      FooterComponent={hasDetails || onDelete || footerAction ? FooterComponent : undefined}
+      FooterComponent={hasDetails || footerAction ? StableFooter : undefined}
       presentationStyle="overFullScreen"
-      animationType={initialTransitionOrigin ? 'none' : 'fade'}
+      animationType={initialTransitionOrigin || closing ? 'none' : 'fade'}
       backgroundColor={showOpeningTransition ? 'transparent' : '#000000'}
-      swipeToCloseEnabled
+      swipeToCloseEnabled={!showOpeningTransition && !detailsExpanded}
       doubleTapToZoomEnabled
     />
   );

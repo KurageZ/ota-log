@@ -42,3 +42,31 @@ export function measureImageTransitionOrigin(
     if (timeout) clearTimeout(timeout);
   };
 }
+
+export interface ImageSize { width: number; height: number }
+const imageSizes = new Map<string, ImageSize>();
+
+export function cacheImageSize(uri: string, size: ImageSize): void {
+  if (!imageSizes.has(uri) && imageSizes.size >= 512) {
+    imageSizes.delete(imageSizes.keys().next().value!);
+  }
+  imageSizes.set(uri, size);
+}
+
+export function getCachedImageSize(uri: string): ImageSize | undefined {
+  return imageSizes.get(uri);
+}
+
+/** The visible image inside a contain frame, including a rotated thumbnail. */
+export function fitImageTransitionOrigin(
+  frame: FullscreenImageTransitionOrigin,
+  size: ImageSize,
+  rotation = 0,
+): FullscreenImageTransitionOrigin {
+  const rotated = Math.abs(rotation) === 90;
+  const scale = Math.min(frame.width / (rotated ? size.height : size.width), frame.height / (rotated ? size.width : size.height));
+  const width = (rotated ? size.height : size.width) * scale;
+  const height = (rotated ? size.width : size.height) * scale;
+  return { ...frame, x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2,
+    width, height, imageSize: size, rotation };
+}

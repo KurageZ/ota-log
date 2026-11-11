@@ -1,3 +1,4 @@
+import { useImageViewerTransition } from '../../src/utils/useImageViewerTransition';
 import { useContentWidth } from '../../src/utils/contentWidth';
 import type { ViewInstance } from 'react-native';
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -428,6 +429,7 @@ export function EventDetailScreen({
   const { id: routeId } = useLocalSearchParams<{ id?: string }>();
   const id = eventId ?? routeId;
   const db = useDB();
+  const imageTransition = useImageViewerTransition();
   const insets = useSafeAreaInsets();
   const { colors, isDark, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
   const windowWidth = useContentWidth();
@@ -993,9 +995,10 @@ export function EventDetailScreen({
                 return (
                 <View key={row[0].id} style={{ flexDirection: 'row', alignItems: 'center', gap: chekiDisplayMode === 'original' ? CHEKI_SQUARE_GRID_GAP : CHEKI_GRID_GAP }}>
               {row.map((ck) => (
-                <TouchableOpacity key={ck.id} onPress={() => setViewerSelectedId(ck.id)} activeOpacity={0.8}>
+                <TouchableOpacity key={ck.id} onPress={() => imageTransition.open({ id: ck.id, photoUri: ck.photo_uri }, () => setViewerSelectedId(ck.id))} activeOpacity={0.8}>
                   <ChekiGridThumbnail
                     uri={ck.photo_uri}
+                    transitionRef={imageTransition.sourceRef(ck.id, ck.photo_uri)}
                     width={chekiDisplayMode === 'original' ? chekiW : getChekiAlbumFrame(ck.spec, chekiW, rowHeight).width}
                     height={chekiDisplayMode === 'original' ? chekiH : getChekiAlbumFrame(ck.spec, chekiW, rowHeight).height}
                     colors={{ ...colors, card: isDark ? colors.inputBorder : colors.cardAlt }}
@@ -1620,7 +1623,7 @@ export function EventDetailScreen({
         </Pressable>
       </Modal>
 
-      <ChekiViewerModal
+      <ChekiViewerModal oshiArtistId={oshiArtistId} initialTransitionOrigin={imageTransition.initialOrigin} getTransitionOrigin={imageTransition.getOrigin}
         visible={viewerSelectedId !== null}
         items={viewerItems}
         selectedId={viewerSelectedId}

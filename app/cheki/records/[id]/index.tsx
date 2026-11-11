@@ -1,3 +1,4 @@
+import { useImageViewerTransition } from '../../../../src/utils/useImageViewerTransition';
 import { useContentWidth } from '../../../../src/utils/contentWidth';
 import { getChekiAlbumFrame, getChekiJustifiedRowHeight, chunkChekiPhysicalRows } from '../../../../src/utils/cheki';
 import { Fragment, useCallback, useMemo, useState } from 'react';
@@ -62,6 +63,7 @@ function formatPrice(value: number | null): string {
 export default function ChekiRecordDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useDB();
+  const imageTransition = useImageViewerTransition();
   const { colors, chekiDisplayMode, chekiTidyMode, chekiFillGaps } = useAppTheme();
   const width = useContentWidth();
   const [record, setRecord] = useState<ChekiRecordWithItems | null>(null);
@@ -389,13 +391,14 @@ export default function ChekiRecordDetailScreen() {
                 return (
                   <TouchableOpacity
                     key={item.id}
-                    onPress={() => setSelectedItemId(item.id)}
+                    onPress={() => imageTransition.open({ id: item.id, photoUri: uri }, () => setSelectedItemId(item.id))}
                     activeOpacity={0.82}
                     accessibilityRole="imagebutton"
                     accessibilityLabel={`查看第 ${item.sort_order + 1} 张拍立得`}
                   >
                     <ChekiGridThumbnail
                       uri={uri}
+                      transitionRef={imageTransition.sourceRef(item.id, uri)}
                       width={chekiDisplayMode === 'original' ? itemWidth : getChekiAlbumFrame(item.spec, itemWidth, rowHeight).width}
                       height={chekiDisplayMode === 'original' ? itemHeight : getChekiAlbumFrame(item.spec, itemWidth, rowHeight).height}
                       colors={{ ...colors, card: colors.cardAlt }}
@@ -481,7 +484,7 @@ export default function ChekiRecordDetailScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <ChekiViewerModal
+      <ChekiViewerModal oshiArtistId={oshiArtistId} initialTransitionOrigin={imageTransition.initialOrigin} getTransitionOrigin={imageTransition.getOrigin}
         visible={selectedItemId != null}
         items={viewerItems}
         selectedId={selectedItemId}

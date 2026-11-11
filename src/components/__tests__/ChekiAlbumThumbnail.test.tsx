@@ -3,6 +3,7 @@ import { Image } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { ThemeColors } from '../../theme/appTheme';
 import { ChekiGridThumbnail } from '../ChekiAlbumThumbnail';
+import { getCachedImageSize } from '../../utils/imageTransition';
 
 const colors = {
   card: '#ffffff',
@@ -134,5 +135,18 @@ describe('ChekiGridThumbnail landscape rotation', () => {
     expect(Image.getSize).not.toHaveBeenCalled();
     const image = renderer!.root.findByType(Image);
     expect(image.props.style.transform).toBeUndefined();
+  });
+
+  test('reuses dimensions decoded by a square thumbnail when switching to a rotated layout', () => {
+    const getSize = jest.spyOn(Image, 'getSize');
+    const uri = 'file:///decoded-landscape.jpg';
+    act(() => {
+      renderer = create(<ChekiGridThumbnail uri={uri} width={90} height={90} colors={colors} variant="original" spec="three_inch_landscape" landscapeRotation="clockwise" />);
+    });
+    act(() => renderer!.root.findByType(Image).props.onLoad({ nativeEvent: { source: { width: 1080, height: 720 } } }));
+    expect(getCachedImageSize(uri)).toEqual({ width: 1080, height: 720 });
+    act(() => renderer!.update(<ChekiGridThumbnail uri={uri} width={90} height={144} colors={colors} variant="portrait" spec="three_inch_landscape" landscapeRotation="clockwise" />));
+    expect(getSize).not.toHaveBeenCalled();
+    expect(renderer!.root.findByType(Image).props.style.transform).toEqual([{ rotate: '90deg' }]);
   });
 });

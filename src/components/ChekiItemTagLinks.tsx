@@ -18,8 +18,9 @@ export function ChekiItemTagLinks({ itemId, onNavigate }: { itemId: string; onNa
       .catch((err: unknown) => { if (active) setError(String(err)); });
     return () => { active = false; };
   }, [db, itemId, reload]);
+  if (tags.length === 0 && !error) return null;
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-    {tags.map((tag) => <TouchableOpacity key={tag.id} accessibilityRole="button" accessibilityLabel={`查看标签${tag.name}`} onPress={() => { onNavigate(); router.push(`/cheki-tags/${tag.id}`); }} style={{ maxWidth: '100%', minHeight: 44, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingHorizontal: 14 }}><Text style={{ color: colors.white }}>{tag.name}</Text></TouchableOpacity>)}
-    {error ? <TouchableOpacity accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={{ minHeight: 44 }}><Text selectable style={{ color: colors.white }}>标签加载失败，点击重试：{error}</Text></TouchableOpacity> : null}
+    {tags.map((tag) => <TouchableOpacity key={tag.id} accessibilityRole="button" accessibilityLabel={`查看标签${tag.name}`} onPress={() => { onNavigate(); router.push(`/cheki-tags/${tag.id}`); }} style={{ maxWidth: '100%', minHeight: 44, justifyContent: 'center', backgroundColor: colors.cardAlt, borderRadius: 12, paddingHorizontal: 14 }}><Text style={{ color: colors.text }}>{tag.name}</Text></TouchableOpacity>)}
+    {error ? <TouchableOpacity accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={{ minHeight: 44 }}><Text selectable style={{ color: colors.text }}>标签加载失败，点击重试：{error}</Text></TouchableOpacity> : null}
   </View>;
 }

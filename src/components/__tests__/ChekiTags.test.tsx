@@ -16,6 +16,7 @@ const mockRecord = { id: 'record', artist_id: 'artist', date: '2026-11-03', quan
   { id: 'no-photo', record_id: 'record', images: [], unit_price: 100, notes: null, spec: 'square', is_favorite: 0 },
 ] };
 const mockDb = {
+  userConfig: { getConfig: jest.fn(async () => ({ oshi_artist_id: null })) },
   chekiTags: { list: jest.fn(async () => [mockTag]), entries: jest.fn(async () => [{ tag_id: 'tag', item_id: 'photo' }, { tag_id: 'tag', item_id: 'no-photo' }]),
     save: jest.fn(async () => 'new'), delete: jest.fn(async () => {}), changeItems: jest.fn(async () => {}) },
   chekiRecords: { findRecords: jest.fn(async () => [mockRecord]) },

@@ -1,3 +1,4 @@
+import { useImageViewerTransition } from '../utils/useImageViewerTransition';
 import { ChekiSelectionFrame } from '../components/ChekiSelectionFrame';
 import { hapticToggle } from '../utils/haptics';
 import { useCallback, useState } from 'react';
@@ -26,6 +27,7 @@ import type { ChekiRecordWithItems } from '../repositories/ChekiRecordRepository
 export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' }) {
   const { id, recordMode, itemIds } = useLocalSearchParams<{ id: string; recordMode?: string; itemIds?: string }>();
   const db = useDB();
+  const imageTransition = useImageViewerTransition();
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const window = useWindowMode();
@@ -37,6 +39,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const [entries, setEntries] = useState<ChekiTagEntry[]>([]);
   const [records, setRecords] = useState<ChekiRecordWithItems[]>([]);
   const [artistNames, setArtistNames] = useState<Record<string, string>>({});
+  const [oshiArtistId, setOshiArtistId] = useState<string | null>(null);
   const [artistAvatars, setArtistAvatars] = useState<Record<string, string | null>>({});
   const [eventNames, setEventNames] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string[]>(itemIds ? JSON.parse(itemIds) : []);
@@ -59,11 +62,12 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const load = useCallback(async () => {
     setLoading(true); setLoadError(null);
     try {
-      const [nextTags, nextEntries, nextRecords, artists, events] = await Promise.all([
-        db.chekiTags.list(), db.chekiTags.entries(), db.chekiRecords.findRecords(), db.artists.findAll(), db.events.findAll(),
+      const [nextTags, nextEntries, nextRecords, artists, events, config] = await Promise.all([
+        db.chekiTags.list(), db.chekiTags.entries(), db.chekiRecords.findRecords(), db.artists.findAll(), db.events.findAll(), db.userConfig.getConfig(),
       ]);
       if (mode === 'detail' && !nextTags.some((tag) => tag.id === id)) throw new Error('标签已不存在');
       setTags(nextTags); setEntries(nextEntries); setRecords(nextRecords);
+      setOshiArtistId(config.oshi_artist_id);
       setArtistAvatars(Object.fromEntries(artists.map((artist) => [artist.id, artist.avatar_uri])));
       setArtistNames(Object.fromEntries(artists.map((artist) => [artist.id, artist.name])));
       setEventNames(Object.fromEntries(events.map((event) => [event.id, event.title])));
@@ -125,7 +129,8 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
     if (mode === 'batch' || adding || selecting) { select(row.ids); return; }
     const item = row.item!;
     if (!item.images.length) { router.push(`/cheki/records/${item.record_id}`); return; }
-    setViewer(viewerItems.find((photo) => photo.id === row.id)!);
+    const photo = viewerItems.find((photo) => photo.id === row.id)!;
+    imageTransition.open(photo, () => setViewer(photo));
   };
   const viewerItems: ChekiViewerItem[] = rows.flatMap((row) => {
     const item = row.item;
@@ -225,7 +230,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
         >
           <ChekiSelectionFrame selected={isPickingItems && selected.includes(row.id)} radius={isPickingItems ? CHEKI_SQUARE_CARD_RADIUS : undefined}>
             {row.previews.length ? (
-              <ChekiGridThumbnail uri={row.previews[0]} width={grid.itemWidth} height={grid.itemHeight} colors={colors} variant={isPickingItems ? 'original' : 'portrait'} spec={row.item!.spec} />
+              <ChekiGridThumbnail uri={row.previews[0]} transitionRef={imageTransition.sourceRef(row.id, row.previews[0])} width={grid.itemWidth} height={grid.itemHeight} colors={colors} variant={isPickingItems ? 'original' : 'portrait'} spec={row.item!.spec} />
             ) : (
               <View style={{ width: grid.itemWidth, height: grid.itemHeight, borderRadius: isPickingItems ? CHEKI_SQUARE_CARD_RADIUS : 10, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center', gap: isPickingItems ? 2 : 8 }}>
                 <AppIcon name="camera" size={isPickingItems ? 20 : 28} color={colors.textMuted} />
@@ -279,7 +284,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
         {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
       </View>
     </BottomSheetDialog>
-    <ChekiViewerModal visible={viewer !== null} items={viewerItems} selectedId={viewer?.id ?? null} onClose={() => setViewer(null)}
+    <ChekiViewerModal oshiArtistId={oshiArtistId} initialTransitionOrigin={imageTransition.initialOrigin} getTransitionOrigin={imageTransition.getOrigin} visible={viewer !== null} items={viewerItems} selectedId={viewer?.id ?? null} onClose={() => setViewer(null)}
       onEdit={(item) => router.push(`/cheki/items/${item.id}/edit`)} onToggleFavorite={(item) => void run(async () => { await db.chekiRecords.setItemFavorite(item.id, !item.isFavorite); setViewer({ ...item, isFavorite: !item.isFavorite }); })} />
   </>;
 }
