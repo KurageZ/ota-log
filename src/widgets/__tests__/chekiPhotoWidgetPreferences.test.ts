@@ -19,6 +19,7 @@ const mockedAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 function createCheki(id: string, artistId: string | null): Cheki {
   return {
     id,
+    record_id: `record-${id}`,
     artist_id: artistId,
     event_id: null,
     photo_uri: `file:///${id}.jpg`,

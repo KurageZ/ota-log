@@ -6,6 +6,7 @@ import { DEFAULT_CHEKI_SPEC, type ChekiSpec } from '../domain/chekiSpec';
 
 const PHOTO_PROJECTION = `SELECT
   i.id,
+  i.record_id,
   r.event_id,
   r.artist_id,
   COALESCE(front.photo_uri, back.photo_uri) AS photo_uri,
@@ -377,6 +378,7 @@ export class ChekiRepository {
     this.notifyChanges();
     return {
       id: itemId,
+      record_id: recordId,
       event_id: input.event_id ?? null,
       artist_id: input.artist_id ?? null,
       photo_uri: input.photo_uri,

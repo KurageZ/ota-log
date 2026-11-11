@@ -1,5 +1,6 @@
 export interface ChekiViewerItem {
   id: string;
+  recordId: string;
   itemId?: string;
   photoUri: string;
   frontPhotoUri?: string | null;
@@ -12,6 +13,7 @@ export interface ChekiViewerItem {
   notes: string | null;
   artistId: string | null;
   artistName: string | null;
+  artistAvatarUri?: string | null;
   eventId: string | null;
   eventTitle: string | null;
 }

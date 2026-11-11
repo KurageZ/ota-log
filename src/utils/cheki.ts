@@ -402,12 +402,14 @@ export function buildChekiViewerItems(
   return chekis.map((cheki) => {
     const shared = {
       itemId: cheki.id,
+      recordId: cheki.record_id,
       date: cheki.date,
       price: cheki.price,
       notes: cheki.notes,
       isFavorite: cheki.is_favorite === 1,
       spec: normalizeChekiSpec(cheki.spec),
       artistId: cheki.artist_id,
+      artistAvatarUri: cheki.artist_id ? artistMap.get(cheki.artist_id)?.avatar_uri ?? null : null,
       artistName: cheki.artist_id ? (artistMap.get(cheki.artist_id) ? getArtistPrimaryName(artistMap.get(cheki.artist_id)!) : '未知艺人') : null,
       eventId: cheki.event_id,
       eventTitle: cheki.event_id ? (eventMap.get(cheki.event_id)?.title ?? '未命名活动') : null,

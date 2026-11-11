@@ -257,11 +257,12 @@ describe('Cheki repositories', () => {
     const listener = jest.fn();
     const unsubscribe = chekiRepository.subscribeToChanges(listener);
     const created = await chekiRepository.create({ photo_uri: 'file:///widget-sync.jpg' });
+    expect(rawDb.prepare('SELECT record_id FROM cheki_items WHERE id = ?').get(created.id)).toEqual({ record_id: created.record_id });
 
     await chekiRepository.update(created.id, { notes: 'updated' });
     await chekiRepository.setFavorite(created.id, true);
     await expect(chekiRepository.findById(created.id)).resolves.toEqual(
-      expect.objectContaining({ is_favorite: 1 }),
+      expect.objectContaining({ is_favorite: 1, record_id: created.record_id }),
     );
     await chekiRepository.delete(created.id);
 

@@ -314,6 +314,7 @@ function browseItemToCheki(item: ChekiBrowseItem): Cheki {
   const backPhotoUri = item.images.find((image) => image.side === 'back')?.photo_uri ?? null;
   return {
     id: item.id,
+    record_id: item.record_id,
     event_id: item.record.event_id,
     artist_id: item.record.artist_id,
     photo_uri: frontPhotoUri ?? backPhotoUri ?? '',

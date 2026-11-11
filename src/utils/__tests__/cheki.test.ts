@@ -74,6 +74,7 @@ describe('manual cheki price calculation', () => {
 
 function cheki(input: Partial<Cheki> & Pick<Cheki, 'id'>): Cheki {
   return {
+    record_id: 'record',
     event_id: null,
     artist_id: null,
     photo_uri: `file:///${input.id}.jpg`,
@@ -120,6 +121,7 @@ describe('cheki view helpers', () => {
       expect.objectContaining({
         id: 'double-sided',
         itemId: 'double-sided',
+        recordId: 'record',
         photoUri: 'file:///front.jpg',
         frontPhotoUri: 'file:///front.jpg',
         backPhotoUri: 'file:///back.jpg',

@@ -37,6 +37,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const [entries, setEntries] = useState<ChekiTagEntry[]>([]);
   const [records, setRecords] = useState<ChekiRecordWithItems[]>([]);
   const [artistNames, setArtistNames] = useState<Record<string, string>>({});
+  const [artistAvatars, setArtistAvatars] = useState<Record<string, string | null>>({});
   const [eventNames, setEventNames] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string[]>(itemIds ? JSON.parse(itemIds) : []);
   const [tagIds, setTagIds] = useState<string[]>([]);
@@ -63,6 +64,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
       ]);
       if (mode === 'detail' && !nextTags.some((tag) => tag.id === id)) throw new Error('标签已不存在');
       setTags(nextTags); setEntries(nextEntries); setRecords(nextRecords);
+      setArtistAvatars(Object.fromEntries(artists.map((artist) => [artist.id, artist.avatar_uri])));
       setArtistNames(Object.fromEntries(artists.map((artist) => [artist.id, artist.name])));
       setEventNames(Object.fromEntries(events.map((event) => [event.id, event.title])));
       setName(mode === 'detail' ? nextTags.find((tag) => tag.id === id)!.name : '');
@@ -130,9 +132,9 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
     if (!item?.images.length) return [];
     const front = item.images.find((image) => image.side === 'front')?.photo_uri ?? null;
     const back = item.images.find((image) => image.side === 'back')?.photo_uri ?? null;
-    return [{ id: item.id, itemId: item.id, photoUri: front ?? back!, frontPhotoUri: front, backPhotoUri: back, side: front ? 'front' : 'back',
+    return [{ id: item.id, itemId: item.id, recordId: item.record_id, photoUri: front ?? back!, frontPhotoUri: front, backPhotoUri: back, side: front ? 'front' : 'back',
       date: item.record.date, price: item.unit_price, notes: item.notes, spec: item.spec, isFavorite: item.is_favorite === 1,
-      artistId: item.record.artist_id, artistName: row.title, eventId: item.record.event_id, eventTitle: eventNames[item.record.event_id ?? ''] ?? null }];
+      artistAvatarUri: artistAvatars[item.record.artist_id ?? ''] ?? null, artistId: item.record.artist_id, artistName: row.title, eventId: item.record.event_id, eventTitle: eventNames[item.record.event_id ?? ''] ?? null }];
   });
   const detailHeaderAction = adding || selecting ? {
     label: '取消', accessibilityLabel: '取消选择', disabled: busy,

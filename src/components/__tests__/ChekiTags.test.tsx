@@ -86,6 +86,7 @@ describe('cheki tag flows', () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
     const cards = () => tree.root.findAllByType(TouchableOpacity).filter((node) => node.props.onLongPress);
     act(() => cards()[0].props.onPress()); expect(tree.root.findByType(ChekiViewerModal).props.selectedId).toBe('photo');
+    expect(tree.root.findByType(ChekiViewerModal).props.items[0].recordId).toBe('record');
     act(() => cards()[1].props.onPress()); expect(router.push).toHaveBeenLastCalledWith('/cheki/records/record');
     act(() => cards()[1].props.onLongPress());
     await act(async () => { await button('移出所选 1 张').props.onPress(); });

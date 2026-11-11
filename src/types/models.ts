@@ -116,6 +116,7 @@ export interface EventTimetableEntry {
 
 export interface Cheki {
   id: string;
+  record_id: string;
   event_id: string | null;
   artist_id: string | null;
   photo_uri: string;

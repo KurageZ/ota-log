@@ -109,6 +109,7 @@ export default function ChekiRecordDetailScreen() {
       return [{
         id: item.id,
         itemId: item.id,
+        recordId: record.id,
         photoUri,
         frontPhotoUri,
         backPhotoUri,
@@ -119,6 +120,7 @@ export default function ChekiRecordDetailScreen() {
         price: item.unit_price,
         notes: item.notes,
         artistId: record.artist_id,
+        artistAvatarUri: artist?.avatar_uri ?? null,
         artistName: artist ? getArtistPrimaryName(artist) : null,
         eventId: record.event_id,
         eventTitle: event?.title ?? null,
