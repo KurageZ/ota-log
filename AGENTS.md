@@ -70,6 +70,7 @@
 
 - 设计事实以当前代码为准；跨页面规则见 `docs/product/ui-ux.md`，页面规范和验收标准按其中链接查阅对应专题。
 - UI 改动先复用现有 theme、共享组件和页面结构，不做无关重绘。
+- Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 - 宽屏布局按窗口宽度（`src/utils/windowMode.ts`）切换，不按设备型号判断；页面水平边距统一使用 `ReadingContainer` / `DashboardContainer`（`src/components/adaptive/AppContainers.tsx`），不硬编码 16px。
 - 如果 UI 方向未定，优先在 `design/` 做一次性 HTML 原型；除非用户明确要求，不把原型纳入功能提交。
 - 文字、按钮、卡片和状态必须同时检查浅色/深色模式，避免溢出、遮挡和只靠颜色表达状态。
