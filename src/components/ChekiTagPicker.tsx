@@ -15,6 +15,7 @@ export function ChekiTagPicker({ tags, selectedIds, onChange, onCreated, disable
   const db = useDB();
   const { colors } = useAppTheme();
   const [name, setName] = useState('');
+  const [searchReset, setSearchReset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const creatingRef = useRef(false);
@@ -31,7 +32,9 @@ export function ChekiTagPicker({ tags, selectedIds, onChange, onCreated, disable
       const id = await db.chekiTags.save(null, name);
       const now = new Date().toISOString();
       onCreated({ id, name: name.trim(), created_at: now, updated_at: now });
-      onChange([...selectedIds, id]); setName('');
+      onChange([...selectedIds, id]);
+      setName('');
+      setSearchReset((value) => value + 1);
     } catch (err) { setError(String(err)); }
     finally { creatingRef.current = false; setBusy(false); onCreatePendingChange?.(false); }
   };
@@ -41,8 +44,8 @@ export function ChekiTagPicker({ tags, selectedIds, onChange, onCreated, disable
       <ChekiTagOptionList options={options.filter(({ value }) => selected.has(value))} selected disabled={disabled || busy}
         onPress={(value) => onChange(selectedIds.filter((id) => id !== value))} />
     </View> : null}
-    {tags.length || onCreated ? <SearchCreateField inputVariant={inputVariant} searchValue={name} onSearchChange={setName}
-      placeholder={onCreated ? '搜索或新建标签…' : '搜索标签…'} entityLabel="标签" createIcon="add" maxLength={40}
+    {tags.length || onCreated ? <SearchCreateField key={searchReset} preserveComposition inputVariant={inputVariant} searchValue={name} onSearchChange={setName}
+      placeholder={onCreated ? '搜索或新建标签…' : '搜索标签…'} entityLabel="标签" createIcon="add"
       disabled={disabled} creating={busy} onCreate={canCreate ? () => void create() : undefined} /> : null}
     {candidates.length ? <ChekiTagOptionList options={candidates} disabled={disabled || busy}
       onPress={(value) => onChange([...selectedIds, value])} /> : null}

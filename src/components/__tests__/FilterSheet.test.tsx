@@ -207,7 +207,10 @@ describe('FilterSheet', () => {
       onChange: () => {}, onValuesChange, searchPlaceholder: '搜索标签…',
       options: [{ value: 'birthday', label: '生日衣装' }, { value: 'summer', label: '夏日' }, { value: 'winter', label: '冬日' }],
     }]} />); });
-    act(() => renderer.root.findByType(TextInput).props.onChangeText('夏'));
+    const search = renderer.root.findByType(TextInput);
+    act(() => search.props.onChangeText('夏'));
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe('');
     const labels = () => renderer.root.findAllByType(TouchableOpacity).map((node) => node.props.accessibilityLabel);
     expect(labels()).toContain('移除标签 生日衣装');
     expect(labels()).toContain('选择标签 夏日');
@@ -222,7 +225,8 @@ describe('FilterSheet', () => {
     expect(labels()).toContain('移除标签 生日衣装');
     expect(labels()).not.toContain('选择标签 夏日');
     act(() => renderer.root.findAllByType(TouchableOpacity).find((node) => node.props.accessibilityLabel === '重置筛选')!.props.onPress());
-    expect(renderer.root.findByType(TextInput).props.value).toBe('');
+    expect(renderer.root.findByType(TextInput)).not.toBe(search);
+    expect(renderer.root.findByType(TextInput).props.defaultValue).toBe('');
     expect(onReset).toHaveBeenCalled();
   });
 

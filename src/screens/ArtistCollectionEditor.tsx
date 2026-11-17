@@ -14,6 +14,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
   const db = useDB();
   const { colors, isDark } = useAppTheme();
   const [name, setName] = useState('');
+  const [initialName, setInitialName] = useState('');
   const [autoIncludeMembers, setAutoIncludeMembers] = useState(true);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -37,7 +38,8 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
       if (id && !collection) throw new Error('标签已不存在');
       if (!active) return;
       setArtists(all); setOshiId(config.oshi_artist_id);
-      setName(collection?.name ?? '');
+      const currentName = collection?.name ?? '';
+      setName(currentName); setInitialName(currentName);
       setAutoIncludeMembers(collection ? Boolean(collection.auto_include_members) : true);
       setSelectedIds(id ? resolved.filter((artist) => artist.manual).map((artist) => artist.id) : all.filter((artist) => artist.id === initialArtistId).map((artist) => artist.id));
     })().catch((err: unknown) => { if (active) setError(String(err)); })
@@ -47,6 +49,10 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
 
   const save = async () => {
     if (busy.current) return;
+    if (name.trim().length > 40) {
+      showOperationFailedAlert('标签名称过长', '请将名称缩短至 40 个字符以内。');
+      return;
+    }
     busy.current = true; setSaving(true);
     try {
       const savedId = await db.artistCollections.save(id ?? null, name, selectedIds, autoIncludeMembers);
@@ -73,7 +79,7 @@ export default function ArtistCollectionEditor({ id, initialArtistId }: { id?: s
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1, backgroundColor: colors.screen }} contentContainerStyle={{ paddingVertical: 20, paddingBottom: 48 }}>
       <ReadingContainer style={{ gap: 20 }}>
         {loading ? <ActivityIndicator color={colors.accent} /> : error ? <><Text selectable style={{ color: colors.danger }}>{error}</Text><TouchableOpacity onPress={() => setReload((value) => value + 1)}><Text style={{ color: colors.accent }}>重试</Text></TouchableOpacity></> : <>
-          <View style={{ gap: 8 }}><Text style={{ color: colors.text, fontWeight: '600' }}>标签名称</Text><TextInput accessibilityLabel="标签名称" value={name} onChangeText={setName} maxLength={40} editable={!saving} placeholder="例如：事务所 A、喜欢的主唱" placeholderTextColor={colors.textMuted} style={{ color: colors.text, backgroundColor: colors.input, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: 12, padding: 14 }} /></View>
+          <View style={{ gap: 8 }}><Text style={{ color: colors.text, fontWeight: '600' }}>标签名称</Text><TextInput accessibilityLabel="标签名称" defaultValue={initialName} onChangeText={setName} editable={!saving} placeholder="例如：事务所 A、喜欢的主唱" placeholderTextColor={colors.textMuted} style={{ color: colors.text, backgroundColor: colors.input, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: 12, padding: 14 }} /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>
             <AppSwitch accessibilityLabel="自动包含所属艺人" value={autoIncludeMembers} onValueChange={setAutoIncludeMembers} disabled={saving} />

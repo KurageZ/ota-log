@@ -47,6 +47,7 @@ export default function ArtistCollectionDetailScreen() {
   const [actionsVisible, setActionsVisible] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
+  const [initialName, setInitialName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showRanking, setShowRanking] = useState(false);
   const [rankingMode, setRankingMode] = useState<'activityCount' | 'chekiCount'>('activityCount');
@@ -325,7 +326,8 @@ export default function ArtistCollectionDetailScreen() {
         <MenuItem icon="add" label="添加艺人" accessibilityLabel="添加艺人" disabled={saving || loading} onPress={() => startSelection('add')} />
         <MenuItem icon="checkbox" label="多选移出" accessibilityLabel="多选移出" disabled={saving || loading || !manualIds.length} onPress={() => startSelection('remove')} />
         <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" disabled={saving || loading} onPress={() => {
-          setActionsVisible(false); setName(data!.collection.name); setSaveError(null); setEditing(true);
+          const currentName = data!.collection.name;
+          setActionsVisible(false); setName(currentName); setInitialName(currentName); setSaveError(null); setEditing(true);
         }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 }}>
           <MenuIconTile name="artist" tint={colors.accent} />
@@ -341,13 +343,13 @@ export default function ArtistCollectionDetailScreen() {
     <BottomSheetDialog visible={editing} title="编辑标签" dismissible={!saving} onClose={() => setEditing(false)}
       footer={<BottomSheetAction label="保存标签" loading={saving} disabled={!name.trim() || loading || !!error}
         onPress={() => void save(name, manualIds)} />}>
-      <View style={{ gap: 16 }}>
+      {editing ? <View style={{ gap: 16 }}>
         <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
         <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={editing} placeholder="输入标签名称" placeholderTextColor={colors.placeholder}
-          value={name} onChangeText={setName} maxLength={40} editable={!saving}
+          defaultValue={initialName} onChangeText={setName} editable={!saving}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
         {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
-      </View>
+      </View> : null}
     </BottomSheetDialog>
     <StatsRangePicker visible={pickerVisible} mode={pickerMode} period={period} initialCustomStartDate={period.startDate} initialCustomEndDate={period.endDate} onClose={() => setPickerVisible(false)} onSelect={(range) => { setPeriod(range); setPickerVisible(false); }} />
   </>;

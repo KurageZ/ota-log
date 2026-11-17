@@ -25,7 +25,9 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
   const columns = Math.max(2, Math.floor((width + 12) / 160));
   const cardWidth = (width - (columns - 1) * 12) / columns;
   const [query, setQuery] = useState('');
+  const [searchReset, setSearchReset] = useState(0);
   const [name, setName] = useState('');
+  const [initialName, setInitialName] = useState('');
   const [autoIncludeMembers, setAutoIncludeMembers] = useState(true);
   const [creating, setCreating] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -61,7 +63,8 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
   }, [db, artistId, reload]));
 
   const create = () => {
-    setName(query.trim()); setAutoIncludeMembers(true);
+    const prefill = query.trim();
+    setName(prefill); setInitialName(prefill); setAutoIncludeMembers(true);
     setSaveError(null);
     setCreating(true);
   };
@@ -74,6 +77,7 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
       await db.artistCollections.save(null, value, artistId ? [artistId] : [], autoIncludeMembers);
       setCreating(false);
       setQuery('');
+      setSearchReset((value) => value + 1);
       setReload((current) => current + 1);
     } catch (err) {
       setSaveError(String(err));
@@ -113,8 +117,8 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
       data={loading || error ? [] : visibleCollections}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={<ReadingContainer style={{ marginBottom: 16, gap: 12 }}>
-        {!loading && !error ? <SearchCreateField searchValue={query} onSearchChange={setQuery}
-          placeholder="搜索标签" entityLabel="标签" createIcon="add" maxLength={40} disabled={saving} creating={saving}
+        {!loading && !error ? <SearchCreateField key={searchReset} preserveComposition searchValue={query} onSearchChange={setQuery}
+          placeholder="搜索标签" entityLabel="标签" createIcon="add" disabled={saving} creating={saving}
           onCreate={query.trim() && !collections.some((item) => item.name.toLocaleLowerCase() === query.trim().toLocaleLowerCase())
             ? () => void saveName(query) : undefined} /> : null}
         {saveError && !creating ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
@@ -144,17 +148,17 @@ export function ArtistCollectionsScreen({ artistId }: { artistId?: string }) {
     />
     <BottomSheetDialog visible={creating} title="新建标签" dismissible={!saving} onClose={() => setCreating(false)}
       footer={<BottomSheetAction label="创建标签" loading={saving} disabled={!name.trim()} onPress={() => void saveName()} />}>
-      <View style={{ gap: 16 }}>
+      {creating ? <View style={{ gap: 16 }}>
         <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
         <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={creating} placeholder="输入标签名称"
-          placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} maxLength={40} editable={!saving}
+          placeholderTextColor={colors.placeholder} defaultValue={initialName} onChangeText={setName} editable={!saving}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>
           <AppSwitch accessibilityLabel="自动包含所属艺人" value={autoIncludeMembers} onValueChange={setAutoIncludeMembers} disabled={saving} />
         </View>
         {saveError ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveError}</Text> : null}
-      </View>
+      </View> : null}
     </BottomSheetDialog>
   </>;
 }

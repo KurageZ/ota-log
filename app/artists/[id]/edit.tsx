@@ -882,7 +882,7 @@ export default function EditArtistScreen() {
                 <ChekiTagOptionList options={collectionOptions.filter((option) => selectedCollectionIds.includes(option.value))}
                   selected disabled={saving} onPress={(value) => setSelectedCollectionIds((ids) => ids.filter((entry) => entry !== value))} />
               </View> : null}
-              <SearchCreateField searchValue={collectionSearch} onSearchChange={setCollectionSearch} placeholder="搜索艺人标签…" disabled={saving} />
+              <SearchCreateField preserveComposition searchValue={collectionSearch} onSearchChange={setCollectionSearch} placeholder="搜索艺人标签…" disabled={saving} />
               {collectionCandidates.length ? <ChekiTagOptionList options={collectionCandidates} disabled={saving}
                 onPress={(value) => setSelectedCollectionIds((ids) => [...ids, value])} /> : <Text style={{ color: colors.textSecondary }}>
                 {!collections.length ? '暂无艺人标签' : collectionSearch.trim() ? '没有其他匹配的标签' : '已选择全部标签'}

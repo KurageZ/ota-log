@@ -64,14 +64,18 @@ describe('cheki tag flows', () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="list" />); });
     act(() => button('新建标签').props.onPress());
     const nameInput = () => tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!;
-    expect(nameInput().props.value).toBe('');
+    const name = nameInput();
+    expect(name.props.defaultValue).toBe('');
     expect(button('创建标签').props.disabled).toBe(true);
     expect(button('删除标签')).toBeUndefined();
     act(() => nameInput().props.onChangeText('演出衣装'));
     mockDb.chekiTags.save.mockRejectedValueOnce(new Error('disk full') as never);
     await act(async () => { await button('创建标签').props.onPress(); });
-    expect(nameInput().props.value).toBe('演出衣装');
-    await act(async () => { await button('创建标签').props.onPress(); });
+    expect(nameInput()).toBe(name);
+    expect(name.props.value).toBeUndefined();
+    expect(name.props.defaultValue).toBe('');
+    expect(name.props.maxLength).toBeUndefined();
+    await act(async () => { await button('创建标签').props.onPress({ nativeEvent: {} }); });
     expect(mockDb.chekiTags.save).toHaveBeenLastCalledWith(null, '演出衣装');
     expect(button('创建标签')).toBeUndefined();
   });
@@ -164,11 +168,20 @@ describe('cheki tag flows', () => {
   test('picker keeps selected tags visible while searching and selects created tag', async () => {
     const onChange = jest.fn(), onCreated = jest.fn();
     await act(async () => { tree = create(<ChekiTagPicker tags={[mockTag]} selectedIds={['tag']} onChange={onChange} onCreated={onCreated} />); });
-    act(() => tree.root.findByType(TextInput).props.onChangeText('生日'));
+    const search = tree.root.findByType(TextInput);
+    for (const text of ['s', 'sheng', '生日']) {
+      act(() => search.props.onChangeText(text));
+      expect(tree.root.findByType(TextInput)).toBe(search);
+      expect(search.props.value).toBeUndefined();
+      expect(search.props.defaultValue).toBe('');
+      expect(search.props.maxLength).toBeUndefined();
+    }
     expect(button('移除标签 生日衣装')).toBeDefined();
     await act(async () => { await button('新建标签生日').props.onPress(); });
     expect(onChange).toHaveBeenLastCalledWith(['tag', 'new']);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ name: '生日' }));
+    expect(tree.root.findByType(TextInput)).not.toBe(search);
+    expect(tree.root.findByType(TextInput).props.defaultValue).toBe('');
   });
   test('detail keeps editing separate and exposes explicit selection mode', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="detail" />); });
@@ -182,15 +195,18 @@ describe('cheki tag flows', () => {
     act(() => button('标签操作').props.onPress());
     expect(button('删除标签')).toBeDefined();
     act(() => button('编辑标签').props.onPress());
-    expect(tree.root.findByType(TextInput).props.value).toBe('生日衣装');
+    expect(tree.root.findByType(TextInput).props.defaultValue).toBe('生日衣装');
     expect(button('删除标签')).toBeUndefined();
   });
   test('failed name save preserves draft; failed loads expose retry', async () => {
     await act(async () => { tree = create(<ChekiTagsScreen mode="list" />); });
-    act(() => tree.root.findByType(TextInput).props.onChangeText('我的标签'));
+    const search = tree.root.findByType(TextInput);
+    act(() => search.props.onChangeText('我的标签'));
     mockDb.chekiTags.save.mockRejectedValueOnce(new Error('disk full') as never);
     await act(async () => { await button('新建标签我的标签').props.onPress(); });
-    expect(tree.root.findByType(TextInput).props.value).toBe('我的标签');
+    expect(tree.root.findByType(TextInput)).toBe(search);
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe('');
     expect(mockDb.chekiTags.save).toHaveBeenCalledWith(null, '我的标签');
     act(() => tree.unmount());
     mockDb.chekiTags.list.mockRejectedValueOnce(new Error('load failure'));

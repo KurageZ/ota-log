@@ -130,6 +130,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
   // 输入型分区的本地草稿，避免受 URL 参数回写影响光标
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
+  const [tagSearchReset, setTagSearchReset] = useState(0);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const editingSection = sections.find((section) => section.key === editingKey);
   const returnToSummary = () => { Keyboard.dismiss(); flushInputDrafts(); setEditingKey(null); };
@@ -158,6 +159,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
         if (section.input) next[section.key] = section.value ?? '';
       }
       setDrafts(next);
+      setTagSearchReset((value) => value + 1);
       dirtyInputKeys.current.clear();
     } else {
       clearDebounceTimers();
@@ -190,6 +192,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
     clearDebounceTimers();
     dirtyInputKeys.current.clear();
     setDrafts({});
+    setTagSearchReset((value) => value + 1);
     onReset();
   };
 
@@ -326,7 +329,7 @@ export function FilterSheet({ visible, sections, isDark, header, onReset, onClos
                   <ChekiTagOptionList options={selectedOptions} selected onPress={toggle} />
 
                 </View> : null}
-                <SearchCreateField searchValue={drafts[section.key] ?? ''} onSearchChange={(text) => setDrafts((prev) => ({ ...prev, [section.key]: text }))}
+                <SearchCreateField key={tagSearchReset} preserveComposition searchValue={drafts[section.key] ?? ''} onSearchChange={(text) => setDrafts((prev) => ({ ...prev, [section.key]: text }))}
                   placeholder={section.searchPlaceholder} inputVariant="bottomSheet" />
                 <ChekiTagOptionList options={visibleCandidates} selectedValues={layout === 'summary' ? selectedValues : undefined} onPress={toggle}>
                   {!candidates.length ? <Text style={{ padding: 14, textAlign: 'center', fontSize: 13, color: colors.textMuted }}>{query ? '没有匹配的标签' : '暂无可选标签'}</Text> : null}

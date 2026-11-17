@@ -95,15 +95,21 @@ describe('unified tag management', () => {
 
   test('seeds a new tag from the search and keeps that seed unchanged while typing', async () => {
     await act(async () => { tree = create(<TagManagementScreen />); });
-    act(() => tree.root.findByType(TextInput).props.onChangeText('  演出  '));
+    const search = tree.root.findByType(TextInput);
+    act(() => search.props.onChangeText('  演出  '));
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe('');
     act(() => button('新建标签').props.onPress());
     act(() => button('新建拍立得标签').props.onPress());
     const input = tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!;
     expect(input.props.defaultValue).toBe('演出');
+    expect(input.props.maxLength).toBeUndefined();
     act(() => input.props.onChangeText('演出衣装'));
     expect(input.props.defaultValue).toBe('演出');
     await act(async () => button('创建标签').props.onPress());
     expect(mockDb.chekiTags.save).toHaveBeenLastCalledWith(null, '演出衣装');
+    expect(tree.root.findByType(TextInput)).not.toBe(search);
+    expect(tree.root.findByType(TextInput).props.defaultValue).toBe('');
   });
 
   test('retries failed loading and shows both empty sections', async () => {

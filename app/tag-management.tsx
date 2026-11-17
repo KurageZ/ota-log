@@ -29,6 +29,7 @@ export default function TagManagementScreen() {
   const cardWidth = (width - (columns - 1) * 12) / columns;
   const [tags, setTags] = useState<Tag[]>([]);
   const [query, setQuery] = useState('');
+  const [searchReset, setSearchReset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -70,7 +71,10 @@ export default function TagManagementScreen() {
     try {
       if (creating === 'artist') await db.artistCollections.save(null, name, [], autoIncludeMembers);
       else await db.chekiTags.save(null, name);
-      setCreating(null); setQuery(''); setReload((value) => value + 1);
+      setCreating(null);
+      setQuery('');
+      setSearchReset((value) => value + 1);
+      setReload((value) => value + 1);
     } catch (err) { setSaveError(String(err)); }
     finally { busy.current = false; setSaving(false); }
   };
@@ -93,7 +97,7 @@ export default function TagManagementScreen() {
       keyExtractor={(row) => `${row[0].kind}-${row[0].id}`} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors.screen }} contentContainerStyle={{ paddingTop: 20, paddingBottom: 48 }}
       ListHeaderComponent={<ReadingContainer style={{ marginBottom: 16, gap: 12 }}>
-        <SearchCreateField searchValue={query} onSearchChange={setQuery} placeholder="搜索标签" disabled={saving} />
+        <SearchCreateField key={searchReset} preserveComposition searchValue={query} onSearchChange={setQuery} placeholder="搜索标签" disabled={saving} />
         {loading ? <ActivityIndicator color={colors.accent} /> : null}
         {loadError ? <>
           <Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{loadError}</Text>
@@ -121,7 +125,7 @@ export default function TagManagementScreen() {
         <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
         <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={creating === 'artist' || creating === 'cheki'}
           // Keep the native IME composition intact; only seed text when this form mounts.
-          placeholder="输入标签名称" placeholderTextColor={colors.placeholder} defaultValue={initialName} onChangeText={setName} maxLength={40} editable={!saving}
+          placeholder="输入标签名称" placeholderTextColor={colors.placeholder} defaultValue={initialName} onChangeText={setName} editable={!saving}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
         {creating === 'artist' ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Text style={{ flex: 1, color: colors.text }}>自动包含所属艺人</Text>

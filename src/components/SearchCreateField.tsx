@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAppTheme } from '../theme/appTheme';
@@ -7,14 +8,16 @@ import { AppIcon, type AppIconName } from './AppIcon';
 /** 艺人和标签共用的搜索框与无匹配时快捷新建入口。 */
 export function SearchCreateField({
   searchValue, onSearchChange, placeholder, onCreate, creating = false, disabled = false,
-  entityLabel = '艺人', createIcon = 'artist', inputVariant = 'plain', maxLength,
+  entityLabel = '艺人', createIcon = 'artist', inputVariant = 'plain', preserveComposition = false,
 }: {
   searchValue: string; onSearchChange: (value: string) => void; placeholder: string;
   onCreate?: () => void; creating?: boolean; disabled?: boolean;
-  entityLabel?: string; createIcon?: AppIconName; inputVariant?: 'plain' | 'bottomSheet'; maxLength?: number;
+  entityLabel?: string; createIcon?: AppIconName; inputVariant?: 'plain' | 'bottomSheet'; preserveComposition?: boolean;
 }) {
   const { colors, isDark } = useAppTheme();
   const SearchInput = inputVariant === 'bottomSheet' ? BottomSheetTextInput : TextInput;
+  // In composition mode, callers remount the field to reset its native text.
+  const initialSearch = useRef(searchValue);
   const trimmedSearch = searchValue.trim();
   return <>
       <View style={{
@@ -34,10 +37,10 @@ export function SearchCreateField({
           style={{ flex: 1, fontSize: 13, color: colors.text }}
           accessibilityLabel={placeholder}
           editable={!disabled && !creating}
-          maxLength={maxLength}
           placeholder={placeholder}
           placeholderTextColor={colors.placeholder}
-          value={searchValue}
+          value={preserveComposition ? undefined : searchValue}
+          defaultValue={preserveComposition ? initialSearch.current : undefined}
           onChangeText={onSearchChange}
           clearButtonMode="while-editing"
           returnKeyType="search"

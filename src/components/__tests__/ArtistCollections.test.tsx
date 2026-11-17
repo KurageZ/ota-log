@@ -80,14 +80,18 @@ describe('artist collection screens', () => {
   test('search keeps partial matches and creates a tag from the query, preserving failed drafts', async () => {
     await act(async () => { renderer = create(<ArtistCollectionsScreen artistId="person" />); });
     expect(renderer.root.findByType(FlatList).props.numColumns).toBe(2);
-    act(() => renderer.root.findByType(TextInput).props.onChangeText('标'));
+    const search = renderer.root.findByType(TextInput);
+    act(() => search.props.onChangeText('标'));
     expect(renderer.root.findByType(FlatList).props.data).toHaveLength(1);
     mockDb.artistCollections.save.mockRejectedValueOnce(new Error('disk full'));
     await act(async () => button('新建标签标').props.onPress());
-    expect(renderer.root.findByType(TextInput).props.value).toBe('标');
+    expect(renderer.root.findByType(TextInput)).toBe(search);
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe('');
     await act(async () => button('新建标签标').props.onPress());
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '标', ['person'], true);
-    expect(renderer.root.findByType(TextInput).props.value).toBe('');
+    expect(renderer.root.findByType(TextInput)).not.toBe(search);
+    expect(renderer.root.findByType(TextInput).props.defaultValue).toBe('');
     mockWidth = 800;
     act(() => renderer.update(<ArtistCollectionsScreen artistId="person" />));
     expect(renderer.root.findByType(FlatList).props.numColumns).toBe(4);
@@ -177,9 +181,18 @@ describe('artist collection screens', () => {
     await act(async () => { renderer = create(<ArtistCollectionDetailScreen />); });
     act(() => button('标签操作').props.onPress());
     act(() => button('编辑标签').props.onPress());
-    act(() => renderer.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称')!.props.onChangeText('改名'));
+    const input = () => renderer.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === '标签名称');
+    const name = input()!;
+    for (const text of ['g', 'gai', '改名']) {
+      act(() => name.props.onChangeText(text));
+      expect(input()).toBe(name);
+      expect(name.props.value).toBeUndefined();
+      expect(name.props.defaultValue).toBe('标签');
+      expect(name.props.maxLength).toBeUndefined();
+    }
     await act(async () => button('保存标签').props.onPress());
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith('collection', '改名', ['person']);
+    expect(input()).toBeUndefined();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     act(() => button('标签操作').props.onPress());
     act(() => button('删除标签').props.onPress());
@@ -207,8 +220,9 @@ describe('artist collection screens', () => {
 
   test('save failure preserves name and selection, then retries successfully', async () => {
     await act(async () => { renderer = create(<ArtistCollectionEditor />); });
+    const name = renderer.root.findByType(TextInput);
     act(() => {
-      renderer.root.findByType(TextInput).props.onChangeText('我的标签');
+      name.props.onChangeText('我的标签');
       renderer.root.findByType(ArtistSearchPicker).props.onSelectArtist(mockArtist);
     });
     const save = () => renderer.root.findByType(NativeTextToolbar).props.right.onPress();
@@ -218,10 +232,30 @@ describe('artist collection screens', () => {
     await act(async () => { await save(); });
     expect(showOperationFailedAlert).toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
-    expect(renderer.root.findByType(TextInput).props.value).toBe('我的标签');
+    expect(renderer.root.findByType(TextInput)).toBe(name);
+    expect(name.props.value).toBeUndefined();
+    expect(name.props.defaultValue).toBe('');
     expect(renderer.root.findByType(ArtistSearchPicker).props.selectedIds).toEqual(['person']);
     await act(async () => { await save(); });
     expect(mockDb.artistCollections.save).toHaveBeenLastCalledWith(null, '我的标签', ['person'], true);
+    expect(router.replace).toHaveBeenCalledWith('/artist-collections/collection');
+  });
+
+  test('explains the name limit before saving and accepts a corrected name', async () => {
+    await act(async () => { renderer = create(<ArtistCollectionEditor />); });
+    const name = renderer.root.findByType(TextInput);
+    const save = () => renderer.root.findByType(NativeTextToolbar).props.right.onPress();
+    const maxLengthName = '艺'.repeat(40);
+    act(() => name.props.onChangeText(`${maxLengthName}人`));
+    await act(async () => { await save(); });
+    expect(showOperationFailedAlert).toHaveBeenCalledWith('标签名称过长', '请将名称缩短至 40 个字符以内。');
+    expect(mockDb.artistCollections.save).not.toHaveBeenCalled();
+    expect(renderer.root.findByType(TextInput)).toBe(name);
+
+    const correctedName = ` ${maxLengthName} `;
+    act(() => name.props.onChangeText(correctedName));
+    await act(async () => { await save(); });
+    expect(mockDb.artistCollections.save).toHaveBeenCalledWith(null, correctedName, [], true);
     expect(router.replace).toHaveBeenCalledWith('/artist-collections/collection');
   });
 

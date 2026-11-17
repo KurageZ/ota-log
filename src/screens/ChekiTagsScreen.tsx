@@ -46,6 +46,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [action, setAction] = useState<'add' | 'remove'>('add');
   const [name, setName] = useState('');
+  const [initialName, setInitialName] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const [editing, setEditing] = useState(false);
   const [actionsVisible, setActionsVisible] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchReset, setSearchReset] = useState(0);
   const isPickingItems = (mode === 'detail' && (adding || selecting)) || (mode === 'batch' && recordMode !== '1');
   const grid = useChekiAlbumGridLayout({ density: isPickingItems ? 'medium' : 'large', availableWidth: albumWidth, availableHeight: height, displayMode: isPickingItems ? 'original' : 'portrait' });
   const columns = mode === 'list' ? tagColumns : mode === 'detail' || isPickingItems ? grid.columns : 1;
@@ -113,10 +115,14 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
   const selectedItems = new Set(selected);
   const removableIds = new Set(removing ? entries.filter((entry) => selectedItems.has(entry.item_id)).map((entry) => entry.tag_id) : []);
   const batchTagIds = removing ? tagIds.filter((tagId) => removableIds.has(tagId)) : tagIds;
-  const openCreate = () => { setName(query.trim()); setError(null); setEditing(true); };
-  const saveName = (value = name) => void run(async () => {
+  const openNameEditor = (prefill: string) => {
+    setName(prefill); setInitialName(prefill); setError(null); setEditing(true);
+  };
+  const saveName = (value: string) => void run(async () => {
     await db.chekiTags.save(mode === 'detail' ? id : null, value);
-    setEditing(false); setQuery('');
+    setEditing(false);
+    setQuery('');
+    setSearchReset((current) => current + 1);
   });
   const removeTag = () => Alert.alert('删除标签？', '拍立得、记录和图片都会保留。', [
     { text: '取消', style: 'cancel' }, { text: '删除', style: 'destructive', onPress: () => {
@@ -160,12 +166,12 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
         </TouchableOpacity>
       ) : mode === 'list' && Platform.OS !== 'ios' ? () => (
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="新建标签" disabled={busy}
-          onPress={openCreate} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
+          onPress={() => openNameEditor(query.trim())} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
           <AppIcon name="add" size={24} color={colors.accent} />
         </TouchableOpacity>
       ) : undefined,
     }} />
-    {mode === 'list' && Platform.OS === 'ios' && !busy ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={openCreate} /> : null}
+    {mode === 'list' && Platform.OS === 'ios' && !busy ? <NativeAddToolbar accessibilityLabel="新建标签" onPress={() => openNameEditor(query.trim())} /> : null}
     {mode === 'detail' ? <NativeTextToolbar right={detailHeaderAction} /> : null}
     <FlatList<(typeof rows)[number]> key={columns} numColumns={columns}
       columnWrapperStyle={columns > 1 ? { width: albumWidth, alignSelf: 'center', gap: mode === 'list' ? 12 : isPickingItems ? CHEKI_SQUARE_GRID_GAP : CHEKI_GRID_GAP } : undefined}
@@ -176,7 +182,7 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
         {error ? <Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
         {loadError ? <><Text selectable accessibilityRole="alert" style={{ color: colors.danger }}>{loadError}</Text><BottomSheetAction label="重试" variant="secondary" disabled={busy} onPress={() => void load()} /></> : null}
         {!loading && !loadError && mode === 'list' ? (
-          <SearchCreateField searchValue={query} onSearchChange={setQuery} placeholder="搜索标签" entityLabel="标签" createIcon="add" maxLength={40}
+          <SearchCreateField key={searchReset} preserveComposition searchValue={query} onSearchChange={setQuery} placeholder="搜索标签" entityLabel="标签" createIcon="add"
             disabled={busy} creating={busy} onCreate={query.trim() && !tags.some((tag) => tag.name.toLocaleLowerCase() === query.trim().toLocaleLowerCase()) ? () => saveName(query) : undefined} />
         ) : null}
         {!loading && !loadError && mode === 'detail' ? <>
@@ -271,18 +277,18 @@ export function ChekiTagsScreen({ mode }: { mode: 'list' | 'detail' | 'batch' })
       <MenuCard>
         <MenuItem icon="add" label="添加拍立得" accessibilityLabel="添加拍立得" disabled={busy} onPress={startAdding} />
         <MenuItem icon="checkbox" label="多选移出" accessibilityLabel="多选移出" disabled={busy || !members.size} onPress={() => { setActionsVisible(false); setSelecting(true); }} />
-        <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" disabled={busy} onPress={() => { setActionsVisible(false); setName(tags.find((tag) => tag.id === id)!.name); setError(null); setEditing(true); }} />
+        <MenuItem icon="edit" label="编辑标签" accessibilityLabel="编辑标签" disabled={busy} onPress={() => { setActionsVisible(false); openNameEditor(tags.find((tag) => tag.id === id)!.name); }} />
         <MenuItem icon="trash" label="删除标签" accessibilityLabel="删除标签" tint={colors.danger} disabled={busy} isLast onPress={() => { setActionsVisible(false); removeTag(); }} />
       </MenuCard>
     </BottomSheetDialog>
     <BottomSheetDialog visible={editing} title={mode === 'list' ? '新建标签' : '编辑标签'} dismissible={!busy} onClose={() => setEditing(false)}
-      footer={<BottomSheetAction label={mode === 'list' ? '创建标签' : '保存名称'} disabled={!name.trim()} loading={busy} onPress={saveName} />}>
-      <View style={{ gap: 16 }}>
+      footer={<BottomSheetAction label={mode === 'list' ? '创建标签' : '保存名称'} disabled={!name.trim()} loading={busy} onPress={() => saveName(name)} />}>
+      {editing ? <View style={{ gap: 16 }}>
         <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>标签名称 *</Text>
-        <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={editing} placeholder="输入标签名称" placeholderTextColor={colors.placeholder} value={name} onChangeText={setName} maxLength={40} editable={!busy}
+        <BottomSheetTextInput accessibilityLabel="标签名称" autoFocus={editing} placeholder="输入标签名称" placeholderTextColor={colors.placeholder} defaultValue={initialName} onChangeText={setName} editable={!busy}
           style={{ minHeight: 44, padding: 12, borderRadius: 12, backgroundColor: colors.input, color: colors.text }} />
         {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
-      </View>
+      </View> : null}
     </BottomSheetDialog>
     <ChekiViewerModal oshiArtistId={oshiArtistId} initialTransitionOrigin={imageTransition.initialOrigin} getTransitionOrigin={imageTransition.getOrigin} visible={viewer !== null} items={viewerItems} selectedId={viewer?.id ?? null} onClose={() => setViewer(null)}
       onEdit={(item) => router.push(`/cheki/items/${item.id}/edit`)} onToggleFavorite={(item) => void run(async () => { await db.chekiRecords.setItemFavorite(item.id, !item.isFavorite); setViewer({ ...item, isFavorite: !item.isFavorite }); })} />
