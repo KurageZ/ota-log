@@ -14,7 +14,6 @@ jest.mock('../../../components/ChekiPickerScreen', () => {
 jest.mock('../../../utils/failureAlert', () => ({ showFailureAlert: jest.fn() }));
 
 describe('StickerPicker', () => {
-  const originalGetSize = Image.getSize;
   let renderer: ReactTestRenderer | undefined;
 
   afterEach(async () => {
@@ -26,7 +25,7 @@ describe('StickerPicker', () => {
     jest.useRealTimers();
   });
 
-  test('uses the same native picker page as widget selection with a nine-photo limit', async () => {
+  test('uses an embedded picker to keep the modal native header hidden with a nine-photo limit', async () => {
     await act(async () => {
       renderer = create(
         <StickerPicker initialSelection={[]} onCancel={jest.fn()} onConfirm={jest.fn()} />,
@@ -35,7 +34,7 @@ describe('StickerPicker', () => {
 
     const picker = renderer!.root.findByType('ChekiPickerScreen' as never);
 
-    expect(picker.props.presentation).toBeUndefined();
+    expect(picker.props.presentation).toBe('embedded');
     expect(picker.props.maxSelection).toBe(9);
     expect(picker.props.minSelection).toBe(1);
     expect(picker.props.showSelectionSummary).not.toBe(false);

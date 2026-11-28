@@ -69,6 +69,7 @@ interface ChekiPickerScreenProps {
   maxSelection: number;
   minSelection?: number;
   title?: string;
+  presentation?: 'stack' | 'embedded';
   showSelectionSummary?: boolean;
   showSelectAll?: boolean;
   onCancel: () => void;
@@ -113,6 +114,7 @@ export function ChekiPickerScreen({
   maxSelection,
   minSelection = 0,
   title = '选择拍立得',
+  presentation = 'stack',
   showSelectionSummary = true,
   showSelectAll = false,
   onCancel,
@@ -495,7 +497,18 @@ export function ChekiPickerScreen({
     </View>
   );
 
-  const routeChrome = (
+  const routeChrome = presentation === 'embedded' ? (
+    <View style={{ paddingTop: insets.top, backgroundColor: colors.screen }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: horizontalPadding, gap: 8 }}>
+        <HeaderTextAction label="取消" disabled={submitting} onPress={onCancel} />
+        <Text numberOfLines={1} style={{ flex: 1, color: colors.heading, fontSize: 17, fontWeight: '700', textAlign: 'center' }}>
+          {title}
+        </Text>
+        <HeaderTextAction label="完成" disabled={!canConfirm} loading={submitting} onPress={() => void confirm()} />
+      </View>
+    </View>
+  ) : (
     <>
       <Stack.Screen
         options={{

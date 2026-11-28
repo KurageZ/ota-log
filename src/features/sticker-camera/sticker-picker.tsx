@@ -66,6 +66,8 @@ export function StickerPicker({
 
   return (
     <ChekiPickerScreen
+      // Changing a modal's native header visibility remounts its screen on iOS.
+      presentation="embedded"
       initialSelectedIds={initialSelection.map(({ id }) => id)}
       maxSelection={MAX_STICKERS}
       minSelection={1}
