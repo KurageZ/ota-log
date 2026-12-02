@@ -241,6 +241,14 @@ export class ArtistRepository {
     return artist;
   }
 
+  async updateBackgroundColor(id: string, backgroundUri: string, color: string): Promise<boolean> {
+    const result = await this.db.runAsync(
+      'UPDATE artists SET background_color = ? WHERE id = ? AND background_uri = ?',
+      [color, id, backgroundUri],
+    );
+    return result.changes > 0;
+  }
+
   async update(id: string, input: Partial<CreateArtistInput> & { is_favorite?: number } | string): Promise<void> {
     if (typeof input === 'string') {
       await this.db.runAsync('UPDATE artists SET name = ? WHERE id = ?', [input, id]);

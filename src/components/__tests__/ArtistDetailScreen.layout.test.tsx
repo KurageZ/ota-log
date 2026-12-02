@@ -3,7 +3,9 @@ import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { FlatList, Image, Text, View } from 'react-native';
 
-import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { extractArtistBackgroundColor } from '../../utils/artistBackdrop';
+import { router, Stack } from 'expo-router';
 import ArtistDetailScreen from '../../../app/artists/[id]/index';
 
 jest.mock('react-native-reanimated', () => {
@@ -42,6 +44,7 @@ const mockDb = {
     findCurrentMembers: jest.fn(),
     findCurrentGroupmates: jest.fn(),
     update: jest.fn(),
+    updateBackgroundColor: jest.fn().mockResolvedValue(true),
     toggleFavorite: jest.fn(),
   },
   events: {
@@ -100,6 +103,7 @@ jest.mock('../../context/DBContext', () => ({
 }));
 
 let mockPaletteIsDark = true;
+let mockAppIsDark = false;
 
 jest.mock('../../utils/artistBackdrop', () => ({
   deriveArtistBackdropPalette: () => ({
@@ -114,7 +118,7 @@ jest.mock('../../utils/artistBackdrop', () => ({
 
 jest.mock('../../theme/appTheme', () => ({
   useAppTheme: () => ({
-    isDark: false,
+    isDark: mockAppIsDark,
     colors: {
       accent: '#6750a4',
       accentBorder: '#8c75bd',
@@ -188,6 +192,9 @@ describe('ArtistDetailScreen background layout', () => {
 
   beforeEach(() => {
     mockPaletteIsDark = true;
+    mockAppIsDark = false;
+    mockDb.artists.updateBackgroundColor.mockResolvedValue(true);
+    jest.mocked(extractArtistBackgroundColor).mockResolvedValue(null);
     mockDb.artistCollections.findByArtistId.mockResolvedValue([]);
     mockDb.userConfig.getConfig.mockResolvedValue({ oshi_artist_id: null });
     mockDb.artists.findById.mockResolvedValue({
@@ -218,6 +225,52 @@ describe('ArtistDetailScreen background layout', () => {
   afterEach(() => {
     act(() => renderer.unmount());
     jest.clearAllMocks();
+  });
+
+  test.each([true, false])('keeps the dark backdrop layout in both app themes (dark=%s)', async (dark) => {
+    mockAppIsDark = dark;
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    expect(renderer.root.findByProps({ testID: 'artist-hero-container' }).props.style.marginBottom).toBe(-96);
+    expect(renderer.root.findAllByProps({ testID: 'artist-hero-title-scrim' }).length > 0).toBe(false);
+    const title = renderer.root.findAllByType(Text).find(node => node.props.children === '测试艺人' && node.props.style?.fontSize === 34)!;
+    expect(title.props.style.color).toBe('#fff');
+  });
+
+  test.each([true, false])('updates the status bar across theme switches with background=%s', async (background) => {
+    if (!background) {
+      const artist = await mockDb.artists.findById();
+      mockDb.artists.findById.mockResolvedValue({ ...artist, background_uri: null });
+    }
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    expect(renderer.root.findByType(Stack.Screen).props.options.statusBarStyle).toBe(background ? 'light' : 'dark');
+    mockAppIsDark = true;
+    await act(async () => { renderer.update(<ArtistDetailScreen />); });
+    expect(renderer.root.findByType(Stack.Screen).props.options.statusBarStyle).toBe('light');
+    mockAppIsDark = false;
+    await act(async () => { renderer.update(<ArtistDetailScreen />); });
+    expect(renderer.root.findByType(Stack.Screen).props.options.statusBarStyle).toBe(background ? 'light' : 'dark');
+  });
+
+  test('refreshes an old stored color and leaves an already current color unchanged', async () => {
+    jest.mocked(extractArtistBackgroundColor).mockResolvedValue('#b4283c');
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    expect(extractArtistBackgroundColor).toHaveBeenCalledWith('file:///artist-background.jpg');
+    expect(mockDb.artists.updateBackgroundColor).toHaveBeenCalledWith('artist-1', 'file:///artist-background.jpg', '#b4283c');
+    act(() => renderer.unmount());
+    mockDb.artists.updateBackgroundColor.mockClear();
+    jest.mocked(extractArtistBackgroundColor).mockResolvedValue('#6750a4');
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    expect(mockDb.artists.updateBackgroundColor).not.toHaveBeenCalled();
+  });
+
+  test('keeps image extraction failure from blocking the existing artist view', async () => {
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.mocked(extractArtistBackgroundColor).mockRejectedValue(new Error('missing file'));
+    await act(async () => { renderer = create(<ArtistDetailScreen />); });
+    expect(renderer.root.findByProps({ testID: 'artist-hero-background' })).toBeTruthy();
+    expect(mockDb.artists.updateBackgroundColor).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledWith('艺人背景取色更新失败', expect.any(Error));
+    warning.mockRestore();
   });
 
   test.each([
@@ -290,6 +343,10 @@ describe('ArtistDetailScreen background layout', () => {
     expect(headerRows[0].props.style.paddingTop).toBe(52);
     const hero = renderer.root.findByProps({ testID: 'artist-hero-background' });
     expect(hero.props.accessibilityIgnoresInvertColors).toBe(true);
+    const gradients = hero.findAllByType(LinearGradient);
+    expect(gradients).toHaveLength(2);
+    expect(gradients[0].props.style.height).toBeLessThan(hero.props.style.height * 0.3);
+    expect(gradients[1].props.style.height).toBeLessThan(hero.props.style.height * 0.4);
     const backgroundImage = hero.findByType(Image);
     expect(backgroundImage.props.resizeMode).toBe('cover');
     expect(backgroundImage.props.style).toMatchObject({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 });

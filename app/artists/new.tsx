@@ -26,6 +26,7 @@ import { extractArtistBackgroundColor } from '../../src/utils/artistBackdrop';
 import { SCROLL_SCREEN_SAFE_AREA_EDGES } from '../../src/utils/safeArea';
 import { ArtistTypeSelector } from '../../src/components/ArtistTypeSelector';
 import { formatDateInput, isValidISODate, normalizeDateInput } from '../../src/utils/date';
+import { AspectCropModal } from '../../src/components/AspectCropModal';
 
 const ARTIST_BACKGROUND_MAX_DIMENSION = 2000;
 const ARTIST_BACKGROUND_ASPECT_RATIO = 4 / 5;
@@ -49,6 +50,11 @@ export default function NewArtistScreen() {
   const [touchedDateFields, setTouchedDateFields] = useState<Set<string>>(() => new Set());
   const [pickedUri, setPickedUri] = useState<string | null>(null);
   const [backgroundPickedUri, setBackgroundPickedUri] = useState<string | null>(null);
+  const [backgroundCropSource, setBackgroundCropSource] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
   const [backgroundColor, setBackgroundColor] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [url, setUrl] = useState('');
@@ -92,6 +98,8 @@ export default function NewArtistScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: 'images',
       allowsMultipleSelection: false,
+      allowsEditing: true,
+      aspect: [1, 1],
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
@@ -174,25 +182,35 @@ export default function NewArtistScreen() {
       aspect: [4, 5],
       quality: 0.85,
     });
-    if (!result.canceled && result.assets[0]) {
-      try {
-        const permanentUri = await copyToDocuments(result.assets[0].uri, {
-          filenamePrefix: 'artist_bg',
-          cropAspectRatio: ARTIST_BACKGROUND_ASPECT_RATIO,
-          maxDimension: ARTIST_BACKGROUND_MAX_DIMENSION,
-          forceJpeg: true,
-        });
-        const extractedColor = await extractArtistBackgroundColor(permanentUri);
-        setBackgroundPickedUri(permanentUri);
-        setBackgroundColor(extractedColor);
-      } catch (error) {
-        showFailureAlert({
-          title: '背景图处理失败',
-          reason: '图片文件无法处理，请换一张图片后再试一次。',
-          nextStep: '如果问题持续出现，请更换图片来源。',
-          details: error,
-        });
-      }
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    if (Platform.OS === 'ios') {
+      setBackgroundCropSource({ uri: asset.uri, width: asset.width, height: asset.height });
+      return;
+    }
+    await handleBackgroundCropConfirmed(asset.uri);
+  };
+
+  const handleBackgroundCropConfirmed = async (croppedUri: string) => {
+    try {
+      const permanentUri = await copyToDocuments(croppedUri, {
+        filenamePrefix: 'artist_bg',
+        cropAspectRatio: ARTIST_BACKGROUND_ASPECT_RATIO,
+        maxDimension: ARTIST_BACKGROUND_MAX_DIMENSION,
+        forceJpeg: true,
+      });
+      const extractedColor = await extractArtistBackgroundColor(permanentUri);
+      setBackgroundPickedUri(permanentUri);
+      setBackgroundColor(extractedColor);
+    } catch (error) {
+      showFailureAlert({
+        title: '背景图处理失败',
+        reason: '图片文件无法处理，请换一张图片后再试一次。',
+        nextStep: '如果问题持续出现，请更换图片来源。',
+        details: error,
+      });
+    } finally {
+      setBackgroundCropSource(null);
     }
   };
 
@@ -598,6 +616,15 @@ export default function NewArtistScreen() {
 
         </KeyboardAwareScrollView>
       </SafeAreaView>
+      <AspectCropModal
+        visible={backgroundCropSource != null}
+        sourceUri={backgroundCropSource?.uri ?? ''}
+        sourceWidth={backgroundCropSource?.width ?? 0}
+        sourceHeight={backgroundCropSource?.height ?? 0}
+        title="调整背景图"
+        onCancel={() => setBackgroundCropSource(null)}
+        onConfirm={handleBackgroundCropConfirmed}
+      />
     </>
   );
 }

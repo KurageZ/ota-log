@@ -228,17 +228,18 @@ export function ArtistDetailScreen({
 
     setArtist(currentArtist);
     setCollections(artistCollections);
-    if (currentArtist?.background_uri && !currentArtist.background_color) {
+    if (currentArtist?.background_uri) {
       void (async () => {
-        const derivedColor = await extractArtistBackgroundColor(currentArtist.background_uri!);
-        if (!derivedColor) return;
         try {
-          await db.artists.update(currentArtist.id, { background_color: derivedColor });
-          setArtist((prev) => (prev && prev.id === currentArtist.id
+          const derivedColor = await extractArtistBackgroundColor(currentArtist.background_uri!);
+          if (!derivedColor || derivedColor === currentArtist.background_color) return;
+          const updated = await db.artists.updateBackgroundColor(currentArtist.id, currentArtist.background_uri!, derivedColor);
+          if (!updated) return;
+          setArtist((prev) => (prev && prev.id === currentArtist.id && prev.background_uri === currentArtist.background_uri
             ? { ...prev, background_color: derivedColor }
             : prev));
-        } catch {
-          // Background color backfill is best-effort and should not block detail rendering.
+        } catch (error) {
+          console.warn('艺人背景取色更新失败', error);
         }
       })();
     }
@@ -486,8 +487,7 @@ export function ArtistDetailScreen({
   const hasShortName = Boolean(artist.short_name?.trim() && artist.short_name.trim() !== artist.name);
   const compactTitle = hasShortName && artist.short_name ? artist.short_name.trim() : artist.name;
   const heroTitleIsLong = artist.name.length > 16;
-  const backdropColors = hasBackground ? { ...colors, screen: '#0f0a1e' } : colors;
-  const backdropPalette = deriveArtistBackdropPalette(artist.background_color, backdropColors);
+  const backdropPalette = deriveArtistBackdropPalette(artist.background_color);
   const pDark = backdropPalette.paletteIsDark;
   const lowerCardBorderWidth = hasBackground && pDark ? 0 : 1;
   const cardBg = hasBackground
@@ -545,9 +545,9 @@ export function ArtistDetailScreen({
   const tabActiveBg = pDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
   const tabActiveText = pDark ? colors.white : 'rgba(0,0,0,0.85)';
   const tabInactiveText = pDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.42)';
-  const heroNameShadowColor = pDark ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.1)';
-  const heroActionText = pDark ? 'rgba(255,255,255,0.86)' : 'rgba(0,0,0,0.76)';
-  const heroActionIcon = pDark ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.6)';
+  const heroNameShadowColor = 'rgba(0,0,0,0.42)';
+  const heroActionText = 'rgba(255,255,255,0.86)';
+  const heroActionIcon = 'rgba(255,255,255,0.72)';
   const backdropEmptyTextColor = pDark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)';
   const chekiListIsDark = hasBackground ? pDark : isDark;
   const chekiManualTone = hasBackground && pDark ? 'glass' : 'default';
@@ -857,7 +857,9 @@ export function ArtistDetailScreen({
     >
       {!embedded ? (
         <Stack.Screen
-          options={isIOS
+          options={{
+            statusBarStyle: hasBackground || isDark ? 'light' : 'dark',
+            ...(isIOS
             ? {
                 title: '',
                 headerShown: true,
@@ -872,7 +874,8 @@ export function ArtistDetailScreen({
                 headerLargeTitleStyle: { color: hasBackground ? backdropText : colors.heading },
                 headerTintColor: colors.accent,
               }
-            : { headerShown: false }}
+            : { headerShown: false }),
+          }}
         />
       ) : null}
 
@@ -1022,7 +1025,7 @@ export function ArtistDetailScreen({
         ListHeaderComponent={<View onLayout={(event) => { headerHeight.value = event.nativeEvent.layout.height; }}>
         {hasBackground ? (
           <View>
-            <View style={{ backgroundColor: pageBackgroundColor, marginBottom: -ARTIST_HERO_CONTENT_OFFSET }}>
+            <View testID="artist-hero-container" style={{ backgroundColor: pageBackgroundColor, marginBottom: -ARTIST_HERO_CONTENT_OFFSET }}>
               <View
                 testID="artist-hero-background"
                 accessibilityIgnoresInvertColors
@@ -1035,18 +1038,18 @@ export function ArtistDetailScreen({
                 />
                 <LinearGradient
                   colors={backdropPalette.heroOverlayTopColors}
-                  locations={[0, 0.28, 1]}
-                  style={StyleSheet.absoluteFill}
+                  locations={[0, 0.5, 1]}
+                  style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 88 }}
                 />
                 <LinearGradient
                   colors={backdropPalette.heroOverlayBottomColors}
-                  locations={[0, 0.7, 1]}
+                  locations={[0, 0.65, 1]}
                   style={{
                     position: 'absolute',
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: Math.round(heroHeight * 0.48) + BACKDROP_TRANSITION_HEIGHT,
+                    height: Math.round(heroHeight * 0.25) + BACKDROP_TRANSITION_HEIGHT,
                   }}
                 />
                 <View
@@ -1068,7 +1071,7 @@ export function ArtistDetailScreen({
                         fontSize: heroTitleIsLong ? 30 : 34,
                         lineHeight: heroTitleIsLong ? 34 : 38,
                         fontWeight: '800',
-                        color: backdropText,
+                        color: colors.white,
                         letterSpacing: heroTitleIsLong ? -0.5 : -0.7,
                         textShadowColor: heroNameShadowColor,
                         textShadowOffset: { width: 0, height: 1 },

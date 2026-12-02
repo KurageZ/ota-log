@@ -1,8 +1,10 @@
-import { getColors } from 'react-native-image-colors';
-import type { ThemeColors } from '../theme/appTheme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AlphaType, ColorType, Skia } from '@shopify/react-native-skia';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { File } from 'expo-file-system';
 import { hslToRgb, parseColor, rgbToHsl, toHex, type RGB } from './color';
 
-const COLOR_EXTRACTION_FALLBACK = '#6d28d9';
+const BACKDROP_FALLBACK = '#0f0a1e';
 
 export interface ArtistBackdropPalette {
   sourceColor: string | null;
@@ -17,79 +19,79 @@ export interface ArtistBackdropPalette {
 export async function extractArtistBackgroundColor(uri: string): Promise<string | null> {
   if (!uri.trim()) return null;
 
+  // URI changes when a new image is saved; the version invalidates older algorithms.
+  const cacheKey = `artist-background-color:v2:${uri}`;
+  const cached = await AsyncStorage.getItem(cacheKey);
+  if (cached) return cached;
+
+  const sample = await manipulateAsync(uri, [{ resize: { width: 64 } }], { format: SaveFormat.PNG });
   try {
-    const result = await getColors(uri, {
-      fallback: COLOR_EXTRACTION_FALLBACK,
-      cache: true,
-      key: uri,
-    });
-    const candidate = pickDominantColor(result);
-    return normalizeColor(candidate);
-  } catch {
-    return null;
+    const data = await Skia.Data.fromURI(sample.uri);
+    try {
+      const image = Skia.Image.MakeImageFromEncoded(data);
+      if (!image) throw new Error('无法解码背景图');
+      try {
+        const pixels = image.readPixels(0, 0, {
+          width: image.width(), height: image.height(),
+          colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul,
+        });
+        if (!pixels) throw new Error('无法读取背景图像素');
+        const color = dominantBackgroundColor(pixels);
+        if (color) await AsyncStorage.setItem(cacheKey, color);
+        return color;
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      data.dispose();
+    }
+  } finally {
+    new File(sample.uri).delete();
   }
+}
+
+/** Group shades by hue rather than counting exact RGB matches. */
+export function dominantBackgroundColor(pixels: ArrayLike<number>): string | null {
+  const groups = Array.from({ length: 13 }, () => ({ weight: 0, r: 0, g: 0, b: 0 }));
+  for (let i = 0; i < pixels.length; i += 4) {
+    const rgb = { r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] };
+    const hsl = rgbToHsl(rgb);
+    const neutral = hsl.s < 0.15 || hsl.l < 0.08 || hsl.l > 0.92;
+    const weight = (pixels[i + 3] / 255) * (neutral ? 0.2 : 1);
+    const group = groups[neutral ? 12 : Math.round(hsl.h * 12) % 12];
+    group.weight += weight;
+    group.r += rgb.r * weight;
+    group.g += rgb.g * weight;
+    group.b += rgb.b * weight;
+  }
+  const winner = groups.reduce((best, group) => group.weight > best.weight ? group : best);
+  if (winner.weight === 0) return null;
+  return toHex({ r: winner.r / winner.weight, g: winner.g / winner.weight, b: winner.b / winner.weight });
 }
 
 export function deriveArtistBackdropPalette(
   backgroundColor: string | null,
-  colors: ThemeColors,
 ): ArtistBackdropPalette {
   const sourceColor = normalizeColor(backgroundColor);
-  const baseScreen = parseColor(colors.screen) ?? parseColor(COLOR_EXTRACTION_FALLBACK)!;
-  const fallbackTint = parseColor(colors.heroBg) ?? parseColor(COLOR_EXTRACTION_FALLBACK)!;
-  const sourceRgb = parseColor(sourceColor) ?? fallbackTint;
-  const rawLuminance = (sourceRgb.r * 0.299 + sourceRgb.g * 0.587 + sourceRgb.b * 0.114) / 255;
-  const paletteIsDark = rawLuminance < 0.5;
-  const tonedSource = tuneSourceColor(sourceRgb, paletteIsDark);
-
-  if (paletteIsDark) {
-    const surface = mixRgb(baseScreen, tonedSource, 0.38);
-    const elevatedSurface = mixRgb(surface, tonedSource, 0.12);
-    const header = mixRgb(surface, { r: 0, g: 0, b: 0 }, 0.18);
-    const topScrimBase = mixRgb(tonedSource, { r: 0, g: 0, b: 0 }, 0.82);
-    const bottomScrimBase = mixRgb(surface, { r: 0, g: 0, b: 0 }, 0.48);
-    return {
-      sourceColor,
-      paletteIsDark: true,
-      surfaceColor: toHex(surface),
-      headerColor: toHex(header),
-      transitionColors: [toRgba(elevatedSurface, 0), toRgba(elevatedSurface, 0.72), toHex(surface)],
-      heroOverlayTopColors: [toRgba(topScrimBase, 0.16), toRgba(topScrimBase, 0.28), toRgba(bottomScrimBase, 0.56)],
-      heroOverlayBottomColors: [toRgba(elevatedSurface, 0), toRgba(bottomScrimBase, 0.74), toHex(surface)],
-    };
-  }
-
-  const white = { r: 255, g: 255, b: 255 };
-  const surface = mixRgb(white, tonedSource, 0.60);
-  const elevatedSurface = mixRgb(surface, tonedSource, 0.12);
-  const header = mixRgb(white, tonedSource, 0.1);
-  const topScrimBase = mixRgb(tonedSource, white, 0.62);
-  const bottomScrimBase = mixRgb(surface, white, 0.18);
+  const sourceRgb = parseColor(sourceColor ?? BACKDROP_FALLBACK)!;
+  const hsl = rgbToHsl(sourceRgb);
+  const tonedSource = hslToRgb({
+    h: hsl.h,
+    s: Math.min(0.35, hsl.s * 0.55),
+    l: 0.16,
+  });
+  const surface = sourceColor ? tonedSource : sourceRgb;
+  const header = mixRgb(surface, { r: 0, g: 0, b: 0 }, 0.08);
+  const scrim = { r: 0, g: 0, b: 0 };
   return {
     sourceColor,
-    paletteIsDark: false,
+    paletteIsDark: true,
     surfaceColor: toHex(surface),
     headerColor: toHex(header),
-    transitionColors: [toRgba(elevatedSurface, 0), toRgba(elevatedSurface, 0.72), toHex(surface)],
-    heroOverlayTopColors: [toRgba(topScrimBase, 0.06), toRgba(topScrimBase, 0.16), toRgba(bottomScrimBase, 0.32)],
-    heroOverlayBottomColors: [toRgba(elevatedSurface, 0), toRgba(bottomScrimBase, 0.72), toHex(surface)],
+    transitionColors: [toRgba(surface, 0), toRgba(surface, 0.65), toHex(surface)],
+    heroOverlayTopColors: [toRgba(scrim, 0.18), toRgba(scrim, 0.06), toRgba(scrim, 0)],
+    heroOverlayBottomColors: [toRgba(surface, 0), toRgba(surface, 0.88), toHex(surface)],
   };
-}
-
-function pickDominantColor(result: Awaited<ReturnType<typeof getColors>>): string | null {
-  if ('dominant' in result && typeof result.dominant === 'string') {
-    return result.dominant;
-  }
-  if ('background' in result && typeof result.background === 'string') {
-    return result.background;
-  }
-  if ('primary' in result && typeof result.primary === 'string') {
-    return result.primary;
-  }
-  if ('detail' in result && typeof result.detail === 'string') {
-    return result.detail;
-  }
-  return null;
 }
 
 function normalizeColor(value: string | null | undefined): string | null {
@@ -112,25 +114,4 @@ function mixRgb(base: RGB, target: RGB, weight: number): RGB {
     g: clampChannel(base.g + (target.g - base.g) * ratio),
     b: clampChannel(base.b + (target.b - base.b) * ratio),
   };
-}
-
-function tuneSourceColor(color: RGB, paletteIsDark: boolean): RGB {
-  const hsl = rgbToHsl(color);
-  if (paletteIsDark) {
-    return hslToRgb({
-      h: hsl.h,
-      s: clampUnit(Math.min(0.56, hsl.s * 0.78)),
-      l: clampUnit(Math.max(0.2, hsl.l * 0.58)),
-    });
-  }
-  return hslToRgb({
-    h: hsl.h,
-    s: clampUnit(Math.min(0.78, hsl.s * 0.92)),
-    l: clampUnit(Math.min(0.78, Math.max(0.62, hsl.l * 1.08))),
-  });
-}
-
-
-function clampUnit(value: number): number {
-  return Math.max(0, Math.min(1, value));
 }

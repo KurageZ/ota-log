@@ -122,6 +122,20 @@ describe('ArtistRepository artist media metadata support', () => {
     });
   });
 
+  test('refreshing an existing extracted color preserves the background file and other artist data', async () => {
+    const before = await artistRepository.findById('artist-1');
+    expect(await artistRepository.updateBackgroundColor('artist-1', 'file:///artist-bg-old.jpg', '#b4283c')).toBe(true);
+    expect(await artistRepository.findById('artist-1')).toEqual({ ...before, background_color: '#b4283c' });
+    expect(mockedDeleteLocalFileIfUnreferenced).not.toHaveBeenCalled();
+  });
+
+  test.each(['file:///replacement.jpg', null])('does not write a delayed old color after background changes to %s', async (backgroundUri) => {
+    const oldUri = (await artistRepository.findById('artist-1'))!.background_uri!;
+    await artistRepository.update('artist-1', { background_uri: backgroundUri, background_color: backgroundUri ? '#123456' : null });
+    expect(await artistRepository.updateBackgroundColor('artist-1', oldUri, '#b4283c')).toBe(false);
+    expect(await artistRepository.findById('artist-1')).toMatchObject({ background_uri: backgroundUri, background_color: backgroundUri ? '#123456' : null });
+  });
+
   test('create persists is_favorite when provided', async () => {
     const artist = await artistRepository.create({
       name: 'Favorite Artist',
