@@ -1,6 +1,8 @@
-jest.mock('../cookieBridge', () => ({
-  setFetchCookies: jest.fn(),
+jest.mock('../request', () => ({
+  requestWeibo: (...args: Parameters<typeof fetch>) => fetch(...args),
+  refreshWeiboSession: jest.fn().mockResolvedValue(undefined),
 }));
+import { refreshWeiboSession } from '../request';
 
 import { extractWeiboUid, fetchWeiboUser } from '../fetchUser';
 import { fetchWeiboFollowingPage, fetchLoggedInWeiboUrl, parseWeiboFollowingResponse } from '../fetchFollowing';
@@ -221,7 +223,7 @@ describe('following requests', () => {
   const user = { id: 1234567890, screen_name: '艺人', following: true, follow_me: true };
   const success = () => ({ ok: true, status: 200, json: async () => ({ ok: 1, data: { cards: [{ user }] } }) } as Response);
 
-  afterEach(() => { jest.restoreAllMocks(); });
+  afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); jest.clearAllMocks(); });
 
   it('only marks explicit mutual relationships', () => {
     const users = parseWeiboFollowingResponse({ data: { cards: [
@@ -237,7 +239,7 @@ describe('following requests', () => {
       ok: true, status: 200, json: async () => ({ ok: 1, data: { login: true, uid: '1234567890' } }),
     } as Response);
     await expect(fetchLoggedInWeiboUrl('SUB=login')).resolves.toEqual({ ok: true, url: 'https://m.weibo.cn/u/1234567890' });
-    expect(fetchMock).toHaveBeenCalledWith('https://m.weibo.cn/api/config', expect.objectContaining({ headers: expect.objectContaining({ Cookie: 'SUB=login' }) }));
+    expect(fetchMock).toHaveBeenCalledWith('https://m.weibo.cn/api/config', expect.objectContaining({ headers: expect.objectContaining({ Referer: 'https://m.weibo.cn/' }) }));
   });
 
   it('rejects an expired login', async () => {
@@ -247,7 +249,23 @@ describe('following requests', () => {
     await expect(fetchLoggedInWeiboUrl('SUB=expired')).resolves.toEqual({ ok: false, kind: 'captcha' });
   });
 
-  it('backs off and retries transient failures', async () => {
+  it('restores once and retries the same following page after authentication failure', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: false, status: 401 } as Response)
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: { login: true, uid: '1234567890' } }) } as Response)
+      .mockResolvedValueOnce(success());
+    await expect(fetchWeiboFollowingPage({ userUrl: 'https://weibo.com/u/1234567890', cookie: 'saved', page: 2, containerId: 'existing' })).resolves.toMatchObject({ ok: true });
+    expect(refreshWeiboSession).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[2][0]).toBe(fetchMock.mock.calls[0][0]);
+  });
+
+  it('does not restore a security challenge even with saved credentials', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 418 } as Response);
+    await expect(fetchWeiboFollowingPage({ userUrl: 'https://weibo.com/u/1234567890', cookie: 'saved', page: 1 })).resolves.toEqual({ ok: false, kind: 'captcha' });
+    expect(refreshWeiboSession).not.toHaveBeenCalled();
+  });
+
+  it('backs off and retries transient failures' , async () => {
     jest.useFakeTimers();
     const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce({ ok: false, status: 503 } as Response).mockResolvedValueOnce(success());

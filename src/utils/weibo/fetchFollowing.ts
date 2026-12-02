@@ -1,4 +1,4 @@
-import { setFetchCookies } from './cookieBridge';
+import { requestWeibo, refreshWeiboSession } from './request';
 import { WEIBO_HEADERS } from './fetchPost';
 import { extractWeiboUid } from './fetchUser';
 
@@ -104,26 +104,27 @@ function isAuthenticationMessage(message: string): boolean {
     normalized.includes('login') ||
     normalized.includes('auth') ||
     normalized.includes('登录') ||
-    normalized.includes('验证') ||
-    normalized.includes('访问频次')
+    normalized.includes('验证')
   );
 }
 
 type ApiResult =
   | { kind: 'success'; data: Record<string, unknown> }
-  | { kind: 'captcha' }
+  | { kind: 'captcha'; challenge?: true }
   | { kind: 'error'; message: string; retryable?: boolean; retryAfterMs?: number };
 
-async function requestApiOnce(url: string, cookie: string): Promise<ApiResult> {
+async function requestApiOnce(url: string): Promise<ApiResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      headers: { ...WEIBO_HEADERS, ...(cookie ? { Cookie: cookie } : {}) },
+    const response = await requestWeibo(url, {
+      headers: WEIBO_HEADERS,
       signal: controller.signal,
     });
     if ([401, 403, 418, 432].includes(response.status) || response.type === 'opaqueredirect') {
-      return { kind: 'captcha' };
+      return [403, 418, 432].includes(response.status)
+        ? { kind: 'captcha', challenge: true }
+        : { kind: 'captcha' };
     }
     if (!response.ok) {
       const retryAfter = response.headers?.get('Retry-After');
@@ -147,6 +148,7 @@ async function requestApiOnce(url: string, cookie: string): Promise<ApiResult> {
     const record = json && typeof json === 'object' ? json as Record<string, unknown> : null;
     if (record?.ok === 0) {
       const message = String(record.msg ?? '');
+      if (message.includes('验证')) return { kind: 'captcha', challenge: true };
       return isAuthenticationMessage(message)
         ? { kind: 'captcha' }
         : { kind: 'error', message: message || '微博接口返回错误' };
@@ -168,24 +170,40 @@ async function requestApiOnce(url: string, cookie: string): Promise<ApiResult> {
   }
 }
 
-async function requestApi(url: string, cookie: string): Promise<ApiResult> {
+async function requestApi(url: string, cookie: string, recover = true): Promise<ApiResult> {
   for (let attempt = 0; ; attempt++) {
-    const result = await requestApiOnce(url, cookie);
+    const result = await requestApiOnce(url);
+    if (result.kind === 'captcha' && !result.challenge && recover && cookie) {
+      const restored = await restoreSession();
+      if (restored.kind !== 'success') return restored;
+      return requestApiOnce(url);
+    }
     if (result.kind !== 'error' || !result.retryable || attempt === 2 || (result.retryAfterMs ?? 0) > 30_000) return result;
     const delay = Math.max(1000 * 2 ** attempt, result.retryAfterMs || 0);
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }
 
-export async function fetchLoggedInWeiboUrl(cookie: string): Promise<
+export async function fetchLoggedInWeiboUrl(cookie: string, recover = true): Promise<
   { ok: true; url: string } | { ok: false; kind: 'captcha' | 'error'; message?: string }
 > {
   if (!cookie) return { ok: false, kind: 'captcha' };
-  await setFetchCookies(cookie);
-  const result = await requestApi('https://m.weibo.cn/api/config', cookie);
-  if (result.kind !== 'success') return { ok: false, ...result };
+  const result = await requestApi('https://m.weibo.cn/api/config', cookie, false);
+  if (result.kind !== 'success') {
+    if (result.kind === 'captcha' && !result.challenge && recover) {
+      const restored = await restoreSession();
+      if (restored.kind === 'success') return { ok: true, url: `https://m.weibo.cn/u/${restored.data.uid}` };
+      return { ok: false, ...restored };
+    }
+    return { ok: false, ...result };
+  }
   const uid = String(result.data.uid ?? '');
-  if (result.data.login === false || !/^\d{7,12}$/.test(uid)) {
+  if (result.data.login !== true || !/^\d{7,12}$/.test(uid)) {
+    if (recover) {
+      const restored = await restoreSession();
+      if (restored.kind !== 'success') return { ok: false, ...restored };
+      return { ok: true, url: `https://m.weibo.cn/u/${restored.data.uid}` };
+    }
     return { ok: false, kind: 'captcha' };
   }
   return { ok: true, url: `https://m.weibo.cn/u/${uid}` };
@@ -212,8 +230,6 @@ export async function fetchWeiboFollowingPage({
       message: error instanceof Error ? error.message : '无法解析微博用户链接',
     };
   }
-
-  if (cookie) await setFetchCookies(cookie);
 
   const candidates = containerId
     ? [containerId]
@@ -256,4 +272,18 @@ export async function fetchWeiboFollowingPage({
     users: [],
     hasMore: false,
   };
+}
+
+async function restoreSession(): Promise<ApiResult> {
+  try {
+    await refreshWeiboSession();
+  } catch (error) {
+    console.error('微博会话恢复失败', error);
+    return { kind: 'error', message: '暂时无法连接微博，请稍后重试' };
+  }
+  const result = await requestApiOnce('https://m.weibo.cn/api/config');
+  if (result.kind !== 'success') return result;
+  return result.data.login === true && /^\d{7,12}$/.test(String(result.data.uid ?? ''))
+    ? result
+    : { kind: 'captcha' };
 }

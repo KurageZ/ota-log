@@ -1,13 +1,8 @@
-import { setFetchCookies } from './cookieBridge';
+import { requestWeibo } from './request';
 import type { FetchResult, WeiboPost } from '../../types/weibo';
 
-export const WEIBO_HEADERS: Record<string, string> = {
-  Referer: 'https://m.weibo.cn/',
-  Accept: 'application/json, text/plain, */*',
-  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-  'User-Agent':
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1',
-};
+import { WEIBO_HEADERS } from './headers';
+export { WEIBO_HEADERS } from './headers';
 
 export const WEIBO_URL_RE = /^https?:\/\/(m\.)?weibo\.(cn|com)\//;
 
@@ -202,8 +197,7 @@ export function parsePost(weiboInfo: Record<string, any>): WeiboPost {
 
 async function fetchWithCookie(url: string, cookie: string, manualRedirect: boolean): Promise<Response> {
   const headers: Record<string, string> = { ...WEIBO_HEADERS };
-  if (cookie) headers.Cookie = cookie;
-  return fetch(url, {
+  return requestWeibo(url, {
     method: 'GET',
     headers,
     redirect: manualRedirect ? 'manual' : 'follow',
@@ -216,20 +210,6 @@ export async function fetchWeiboPost(url: string, cookie: string): Promise<Fetch
     bid = extractBid(url);
   } catch (e: any) {
     return { ok: false, kind: 'error', message: e?.message ?? '解析 URL 失败' };
-  }
-
-  // best-effort cookie sync to fetch jar (legacy interop on new arch may no-op)
-  try {
-    if (cookie) await setFetchCookies(cookie);
-  } catch {
-    /* ignore */
-  }
-
-  // Warmup
-  try {
-    await fetchWithCookie('https://m.weibo.cn/', cookie, false);
-  } catch {
-    /* warmup is optional */
   }
 
   const detailUrl = `https://m.weibo.cn/detail/${bid}`;

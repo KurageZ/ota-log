@@ -9,7 +9,8 @@ import {
   loadWeiboCookie,
   saveWeiboCookie,
 } from '../src/utils/weibo/cookieStore';
-import { clearWeiboCookies, mirrorWebViewToFetch } from '../src/utils/weibo/cookieBridge';
+import { clearWeiboCookies, mirrorWebViewToFetch, readFetchCookies } from '../src/utils/weibo/cookieBridge';
+import { fetchLoggedInWeiboUrl } from '../src/utils/weibo/fetchFollowing';
 import { useAppTheme } from '../src/theme/appTheme';
 
 export default function WeiboScreen() {
@@ -25,16 +26,13 @@ export default function WeiboScreen() {
       if (storedCookie) {
         setCookie(storedCookie);
       }
+    }).catch((error: unknown) => {
+      console.error('读取微博登录状态失败', error);
+      Alert.alert('读取登录状态失败，请重试');
     });
   }, []);
 
   const handleLogin = useCallback(async () => {
-    try {
-      await clearWeiboCookies();
-    } catch {
-      // best-effort cleanup; keep going so login is not blocked
-    }
-
     setWebViewUrl('https://m.weibo.cn');
     setWebViewNav('');
   }, []);
@@ -45,29 +43,37 @@ export default function WeiboScreen() {
     try {
       const freshCookie = await mirrorWebViewToFetch();
       if (!freshCookie) {
-        Alert.alert('未检测到登录状态', '请完成登录后再试。');
+        Alert.alert('请先完成微博登录或验证');
         return;
       }
 
-      setCookie(freshCookie);
-      await saveWeiboCookie(freshCookie);
+      const account = await fetchLoggedInWeiboUrl(freshCookie, false);
+      if (!account.ok) {
+        Alert.alert(account.kind === 'captcha'
+          ? '请先完成微博登录或验证'
+          : '暂时无法检查登录状态，请重试');
+        return;
+      }
+      const verifiedCookie = await readFetchCookies();
+      await saveWeiboCookie(verifiedCookie);
+      setCookie(verifiedCookie);
       setWebViewUrl('');
       setWebViewNav('');
-      Alert.alert('登录状态已保存', '解析微博内容时会自动使用。失效时重新登录即可。');
     } catch {
-      Alert.alert('保存失败', '未能读取登录信息，请重试。');
+      Alert.alert('保存失败，请重试');
     } finally {
       setSaving(false);
     }
   }, [saving]);
 
   const handleLoginCancel = useCallback(() => {
+    if (saving) return;
     setWebViewUrl('');
     setWebViewNav('');
-  }, []);
+  }, [saving]);
 
   const handleClearCookie = useCallback(() => {
-    Alert.alert('清除登录状态？', '清除后需重新登录才能解析微博内容。', [
+    Alert.alert('清除登录状态？', '下次使用时需重新登录。', [
       { text: '取消', style: 'cancel' },
       {
         text: '清除',
@@ -77,9 +83,8 @@ export default function WeiboScreen() {
             await clearWeiboCookies();
             await clearWeiboCookieFile();
             setCookie('');
-            Alert.alert('已清除登录状态');
           } catch {
-            Alert.alert('清除失败', '请重试。');
+            Alert.alert('清除失败，请重试');
           }
         },
       },
@@ -106,7 +111,7 @@ export default function WeiboScreen() {
             微博登录
           </Text>
           <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textSecondary }}>
-            登录微博后，可解析公告、艺人资料和关注列表。Cookie 仅保存在本机。
+            用于解析微博内容和导入关注。登录信息仅保存在本机。
           </Text>
 
           <View
@@ -152,37 +157,8 @@ export default function WeiboScreen() {
                 >
                   {hasCookie ? '已保存登录状态' : '未保存登录状态'}
                 </Text>
-                <Text style={{ marginTop: 4, fontSize: 12, lineHeight: 18, color: colors.textSecondary }}>
-                  {hasCookie
-                    ? '解析微博内容时会自动使用。'
-                    : '完成登录后即可开始使用。'}
-                </Text>
               </View>
             </View>
-            {hasCookie ? (
-              <Text
-                style={{
-                  marginTop: 10,
-                  fontSize: 11.5,
-                  lineHeight: 17,
-                  color: colors.textSecondary,
-                }}
-              >
-                解析失败时，重新登录即可。
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={{ marginTop: 14, gap: 4 }}>
-            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
-              1. 轻点「去登录微博」
-            </Text>
-            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
-              2. 在打开的页面完成登录
-            </Text>
-            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
-              3. 轻点右上角「完成」保存
-            </Text>
           </View>
 
           <TouchableOpacity
@@ -202,7 +178,7 @@ export default function WeiboScreen() {
           >
             <AppIcon name={hasCookie ? 'refresh' : 'login'} size={18} color={colors.onAccent} />
             <Text style={{ fontSize: 15, fontWeight: '700', color: colors.onAccent }}>
-              {hasCookie ? '重新登录微博' : '去登录微博'}
+              {hasCookie ? '打开微博' : '去登录微博'}
             </Text>
           </TouchableOpacity>
 
@@ -246,7 +222,7 @@ export default function WeiboScreen() {
               backgroundColor: colors.card,
             }}
           >
-            <TouchableOpacity onPress={handleLoginCancel} activeOpacity={0.6}>
+            <TouchableOpacity onPress={handleLoginCancel} activeOpacity={0.6} disabled={saving}>
               <Text style={{ color: colors.textSecondary, fontSize: 15 }}>取消</Text>
             </TouchableOpacity>
             <View style={{ flex: 1, alignItems: 'center' }}>
@@ -260,26 +236,9 @@ export default function WeiboScreen() {
             </View>
             <TouchableOpacity onPress={handleLoginDone} activeOpacity={0.6} disabled={saving}>
               <Text style={{ color: colors.accent, fontSize: 15, fontWeight: '700' }}>
-                {saving ? '读取中…' : '完成'}
+                {saving ? '保存中…' : '保存'}
               </Text>
             </TouchableOpacity>
-          </View>
-
-          <View
-            style={{
-              paddingVertical: 8,
-              paddingHorizontal: 16,
-              backgroundColor: colors.cardAlt,
-              borderBottomWidth: 1,
-              borderBottomColor: colors.inputBorder,
-            }}
-          >
-            <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
-              1. 在页面中完成登录
-            </Text>
-            <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
-              2. 轻点右上角「完成」保存
-            </Text>
           </View>
 
           {webViewUrl ? (

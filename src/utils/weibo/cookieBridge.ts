@@ -1,4 +1,5 @@
-import CookieManager, { Cookie } from '@react-native-cookies/cookies';
+import { Platform } from 'react-native';
+import CookieManager from '@react-native-cookies/cookies';
 
 const WEIBO_DOMAINS = [
   'https://m.weibo.cn',
@@ -31,68 +32,53 @@ export function stringifyCookies(map: Record<string, string>): string {
     .join('; ');
 }
 
+export const WEIBO_MOBILE_URL = 'https://m.weibo.cn';
+
+// Only restore a legacy snapshot when the native store has no cookies. Never
+// replay it over a newer session or copy mobile cookies to unrelated domains.
 export async function setFetchCookies(cookie: string): Promise<void> {
-  const map = parseCookieString(cookie);
-  for (const url of WEIBO_DOMAINS) {
-    for (const [name, value] of Object.entries(map)) {
-      const c: Cookie = { name, value, path: '/', domain: extractHostname(url) };
-      try {
-        await CookieManager.set(url, c, false);
-      } catch {
-        // best-effort; new arch may reject
-      }
-    }
+  const current = await CookieManager.get(WEIBO_MOBILE_URL, false);
+  if (Object.keys(current).length) return;
+  for (const [name, value] of Object.entries(parseCookieString(cookie))) {
+    await CookieManager.set(WEIBO_MOBILE_URL, { name, value, path: '/' }, false);
   }
+  if (Platform.OS === 'android') await CookieManager.flush();
+}
+
+export async function readFetchCookies(url = WEIBO_MOBILE_URL): Promise<string> {
+  const cookies = await CookieManager.get(url, false);
+  return stringifyCookies(Object.fromEntries(
+    Object.values(cookies).map(({ name, value }) => [name, value]),
+  ));
 }
 
 export async function pullWebViewCookies(url: string): Promise<string> {
-  const result: Record<string, string> = {};
-
-  // iOS can store the same WebView's cookies in either place, depending on the
-  // WebView configuration:
-  // - persistent WebView (`cacheEnabled` true) uses the default WKWebsiteDataStore,
-  //   which `get(url, true)` reads.
-  // - `cacheEnabled={false}` makes react-native-webview switch to a non-persistent
-  //   store; CookieManager cannot see it directly, but react-native-webview mirrors
-  //   those cookies into NSHTTPCookieStorage, which `get(url, false)` reads.
-  // Read both and merge so either configuration is covered.
-  for (const useWebKit of [false, true]) {
-    try {
-      const map = await CookieManager.get(url, useWebKit);
-      for (const k of Object.keys(map)) {
-        const value = map[k]?.value;
-        if (value !== undefined) result[k] = value;
-      }
-    } catch {
-      // best-effort; new arch may reject
-    }
-  }
-
-  return stringifyCookies(result);
+  const cookies = await CookieManager.get(url, Platform.OS === 'ios');
+  return stringifyCookies(Object.fromEntries(
+    Object.values(cookies).map(({ name, value }) => [name, value]),
+  ));
 }
 
 export async function clearWeiboCookies(): Promise<void> {
-  // Deliberately clear the whole cookie jar here. At the moment this app only
-  // persists Weibo login state, and Android cannot reliably delete individual
-  // cookies by name. If we add other cookie-backed integrations later, this
-  // needs to be revisited and scoped per provider.
-  await clearAllCookies(true);
-  await clearAllCookies(false);
-  await flushCookies();
+  if (Platform.OS === 'ios') await CookieManager.clearAll(true);
+  await CookieManager.clearAll(false);
+  if (Platform.OS === 'android') await CookieManager.flush();
 }
 
-async function pullWeiboCookies(): Promise<string> {
-  const result: Record<string, string> = {};
-
-  for (const url of WEIBO_DOMAINS) {
-    const cookie = await pullWebViewCookies(url);
-    const map = parseCookieString(cookie);
-    for (const [name, value] of Object.entries(map)) {
-      result[name] = value;
+async function copyWebViewCookies(): Promise<void> {
+  if (Platform.OS === 'ios') {
+    await CookieManager.clearAll(false);
+    // Keep the server's domain, path, expiry and security attributes intact.
+    // Do not merge cookies from different domains by name.
+    for (const url of WEIBO_DOMAINS) {
+      const cookies = await CookieManager.get(url, true);
+      for (const cookie of Object.values(cookies)) {
+        await CookieManager.set(url, cookie, false);
+      }
     }
+  } else {
+    await CookieManager.flush();
   }
-
-  return stringifyCookies(result);
 }
 
 export async function mirrorWebViewToFetch(): Promise<string> {
@@ -101,9 +87,9 @@ export async function mirrorWebViewToFetch(): Promise<string> {
   // wait until two consecutive reads agree before treating the state as final.
   let previous = '';
   for (let attempt = 1; attempt <= MAX_SETTLE_ATTEMPTS; attempt++) {
-    const cookie = await pullWeiboCookies();
+    const cookie = await pullWebViewCookies(WEIBO_MOBILE_URL);
     if (cookie && cookie === previous) {
-      await setFetchCookies(cookie);
+      await copyWebViewCookies();
       return cookie;
     }
     previous = cookie;
@@ -112,27 +98,6 @@ export async function mirrorWebViewToFetch(): Promise<string> {
     }
   }
 
-  if (previous) await setFetchCookies(previous);
+  if (previous) await copyWebViewCookies();
   return previous;
-}
-
-function extractHostname(url: string): string {
-  const m = url.match(/^https?:\/\/([^/]+)/);
-  return m ? m[1] : '';
-}
-
-async function clearAllCookies(useWebKit: boolean): Promise<void> {
-  try {
-    await CookieManager.clearAll(useWebKit);
-  } catch {
-    // ignore best-effort cleanup failures
-  }
-}
-
-async function flushCookies(): Promise<void> {
-  try {
-    await CookieManager.flush();
-  } catch {
-    // ignore unsupported platforms
-  }
 }

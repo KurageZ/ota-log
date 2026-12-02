@@ -1,3 +1,4 @@
+import { requestWeibo } from './request';
 import { WEIBO_HEADERS } from './fetchPost';
 
 export type FetchUserResult =
@@ -44,8 +45,8 @@ export async function fetchWeiboUser(userUrl: string, cookie: string): Promise<F
     const apiUrl = `https://m.weibo.cn/api/container/getIndex?type=uid&value=${uid}`;
     let resp: Response;
     try {
-      resp = await fetch(apiUrl, {
-        headers: { ...WEIBO_HEADERS, ...(cookie ? { Cookie: cookie } : {}) },
+      resp = await requestWeibo(apiUrl, {
+        headers: WEIBO_HEADERS,
         signal: controller.signal,
       });
     } catch (e: any) {
