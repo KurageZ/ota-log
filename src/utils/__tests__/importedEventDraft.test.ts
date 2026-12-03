@@ -4,6 +4,8 @@ import {
 } from '../importedEventDraft';
 import type { ImportedEventPage } from '../ievent/importEvent';
 
+jest.mock('@shopify/react-native-skia', () => ({}));
+
 const importedEvent: ImportedEventPage = {
   sourceUrl: 'https://ievent.life/event/10365',
   coverUrl: 'https://image.ievent.life/cover/10365.jpg',
