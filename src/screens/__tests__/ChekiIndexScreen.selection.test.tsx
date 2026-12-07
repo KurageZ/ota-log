@@ -1,7 +1,15 @@
 import React from 'react';
 import { BackHandler, TouchableOpacity } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import ChekiIndexScreen from '../ChekiIndexScreen';
+import ChekiIndexScreen, { buildRecordLayouts } from '../ChekiIndexScreen';
+
+test.each([107, 140])('positions distant records across uneven months with card height %i', (height) => {
+  const month = { type: 'recordSectionHeader' } as const;
+  const card = { type: 'record' } as const;
+  const layouts = buildRecordLayouts([month, ...Array(500).fill(card), month, card], 80, 51, height);
+  expect(layouts[502]).toEqual({ index: 502, length: height, offset: 80 + 2 * 51 + 500 * height });
+  expect(layouts[501]).toEqual({ index: 501, length: 51, offset: 80 + 51 + 500 * height });
+});
 import { BottomSheetDialog } from '../../components/BottomSheetDialog';
 import { ChekiBatchEditSheet } from '../../components/ChekiBatchEditSheet';
 import { Stack } from 'expo-router';

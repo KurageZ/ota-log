@@ -196,6 +196,21 @@ function formatAlbumDate(date: string): string {
   return formatChineseDateWithWeekday(date, { omitCurrentYear: true });
 }
 
+export function buildRecordLayouts(
+  items: ReadonlyArray<Pick<ChekiGalleryItem, 'type'>>,
+  top: number,
+  monthHeight: number,
+  recordHeight: number,
+) {
+  let offset = top;
+  return items.map((item, index) => {
+    const length = item.type === 'recordSectionHeader' ? monthHeight : recordHeight;
+    const layout = { index, length, offset };
+    offset += length;
+    return layout;
+  });
+}
+
 function buildRecordMonthItems(
   records: ChekiRecordWithItems[],
   sortOrder: ChekiSortOrder,
@@ -1117,16 +1132,32 @@ export default function ChekiLibraryScreen() {
     </View>
   ), [colors, isRecordMode, openUnifiedCreate]);
 
-  const renderGalleryItem = useCallback(({ item }: { item: ChekiGalleryItem }) => {
+  // The initial render batch stays mounted. Measure its month and card separately
+  // so virtualized spacers never depend on the changing mix of visible rows.
+  const [listHeaderHeight, setListHeaderHeight] = useState(0);
+  const [monthHeight, setMonthHeight] = useState(0);
+  const [recordHeight, setRecordHeight] = useState(0);
+  const listTop = (isAndroid ? androidHeader.contentTopPadding : 0) + listHeaderHeight;
+  const recordLayouts = useMemo(
+    () => isRecordMode && monthHeight && recordHeight
+      ? buildRecordLayouts(galleryItems, listTop, monthHeight, recordHeight)
+      : undefined,
+    [isRecordMode, galleryItems, listTop, monthHeight, recordHeight],
+  );
+
+  const renderGalleryItem = useCallback(({ item, index }: { item: ChekiGalleryItem; index: number }) => {
     if (item.type === 'recordSectionHeader') {
-      return <EventSectionHeader title={item.title} count={item.count} colors={colors} />;
+      const header = <EventSectionHeader title={item.title} count={item.count} colors={colors} />;
+      return index === 0
+        ? <View onLayout={(e) => setMonthHeight(e.nativeEvent.layout.height)}>{header}</View>
+        : header;
     }
 
     if (item.type === 'record') {
       const artist = item.record.artist_id ? artistMap.get(item.record.artist_id) ?? null : null;
       const event = item.record.event_id ? eventMap.get(item.record.event_id) ?? null : null;
       const parentName = artist?.parent_id ? artistNameMap[artist.parent_id] ?? null : null;
-      return (
+      const card = (
         <ChekiRecordListItem
           record={item.record}
           artist={artist}
@@ -1137,6 +1168,9 @@ export default function ChekiLibraryScreen() {
           onPress={() => router.push(`/cheki/records/${item.record.id}`)}
         />
       );
+      return index === 1
+        ? <View onLayout={(e) => setRecordHeight(e.nativeEvent.layout.height)}>{card}</View>
+        : card;
     }
 
     if (item.type === 'dateHeader') {
@@ -1253,6 +1287,7 @@ export default function ChekiLibraryScreen() {
     <FlatList
       data={galleryItems}
       keyExtractor={(item) => item.key}
+      getItemLayout={recordLayouts ? (_, index) => recordLayouts[index] : undefined}
       renderItem={renderGalleryItem}
       contentContainerStyle={{
         paddingHorizontal: 16,
@@ -1270,7 +1305,7 @@ export default function ChekiLibraryScreen() {
         handleGalleryLayout(event);
       }}
       ListHeaderComponent={
-        <>
+        <View onLayout={(e) => setListHeaderHeight(e.nativeEvent.layout.height)}>
           {isAndroid ? (
             <AndroidLargeTabTitle
               title="电子切册"
@@ -1304,7 +1339,7 @@ export default function ChekiLibraryScreen() {
               </Text>
             ) : null}
           </View>
-        </>
+        </View>
       }
       ListEmptyComponent={
         hasAnyFilter ? (
