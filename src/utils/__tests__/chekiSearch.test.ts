@@ -36,6 +36,7 @@ describe('chekiSearch', () => {
       date: '2026-08-13',
       recordNotes: '整场签售',
       itemNotes: '蓝色签名',
+      tagNames: ['双人合照'],
       artistText: 'Member Name Group Name',
       eventTitle: 'Summer Live',
     });
@@ -49,6 +50,8 @@ describe('chekiSearch', () => {
 
     expect(matchesChekiSearchIndex(firstItem, tokenizeChekiSearchQuery('summer 签售'))).toBe(true);
     expect(matchesChekiSearchIndex(secondItem, tokenizeChekiSearchQuery('summer 签售'))).toBe(true);
+    expect(matchesChekiSearchIndex(firstItem, tokenizeChekiSearchQuery('双人'))).toBe(true);
+    expect(matchesChekiSearchIndex(secondItem, tokenizeChekiSearchQuery('双人'))).toBe(false);
     expect(matchesChekiSearchIndex(firstItem, tokenizeChekiSearchQuery('蓝色'))).toBe(true);
     expect(matchesChekiSearchIndex(secondItem, tokenizeChekiSearchQuery('蓝色'))).toBe(false);
   });
@@ -60,8 +63,9 @@ describe('chekiSearch', () => {
       artistText: 'Member Name',
       eventTitle: 'Summer Live',
       itemNotes: ['蓝色签名', '红色签名'],
+      tagNames: ['单人', '双人'],
     });
-    expect(matchesChekiSearchIndex(index, tokenizeChekiSearchQuery('member 红色'))).toBe(true);
+    expect(matchesChekiSearchIndex(index, tokenizeChekiSearchQuery('member 红色 双人'))).toBe(true);
   });
 
   test('does not interpret unsupported natural-language dates', () => {

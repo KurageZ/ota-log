@@ -526,6 +526,15 @@ export default function ChekiLibraryScreen() {
     return map;
   }, [tagEntries]);
 
+  const itemTagNames = useMemo(() => {
+    const namesById = new Map(tags.map((tag) => [tag.id, tag.name]));
+    const namesByItem = new Map<string, string[]>();
+    for (const [itemId, ids] of itemTagIds) {
+      namesByItem.set(itemId, ids.map((id) => namesById.get(id)!));
+    }
+    return namesByItem;
+  }, [itemTagIds, tags]);
+
   // 拍立得只按 Record 直接关联的艺人筛选，不沿任何所属关系归因。
   const filterArtistIds = useMemo<Set<string> | null>(() => {
     if (appliedArtistIds.length === 0) return null;
@@ -548,11 +557,12 @@ export default function ChekiLibraryScreen() {
         date: record.date,
         recordNotes: record.notes,
         itemNotes: item.notes,
+        tagNames: itemTagNames.get(item.id),
         artistText: artist ? getArtistSearchText(artist, artistMap) : null,
         eventTitle: event?.title ?? null,
       }),
     };
-  }), [artistMap, browseItems, eventMap]);
+  }), [artistMap, browseItems, eventMap, itemTagNames]);
   const indexedRecordList = useMemo(() => recordList.map((record) => {
     const artist = record.artist_id ? artistMap.get(record.artist_id) : null;
     const event = record.event_id ? eventMap.get(record.event_id) : null;
@@ -563,10 +573,11 @@ export default function ChekiLibraryScreen() {
         recordNotes: record.notes,
         artistText: artist ? getArtistSearchText(artist, artistMap) : null,
         eventTitle: event?.title ?? null,
+        tagNames: record.items.flatMap((item) => itemTagNames.get(item.id) ?? []),
         itemNotes: record.items.map((item) => item.notes),
       }),
     };
-  }), [artistMap, eventMap, recordList]);
+  }), [artistMap, eventMap, itemTagNames, recordList]);
 
   const filteredChekiList = useMemo(
     () => {
@@ -1322,7 +1333,7 @@ export default function ChekiLibraryScreen() {
             {isAndroid ? <SearchFilterBar
               keyword={keyword}
               onKeywordChange={setKeyword}
-              placeholder="搜索艺人、活动或备注等关键词"
+              placeholder="搜索艺人、活动、标签或备注"
               onOpenFilter={openFilter}
               activeCount={activeFilterCount}
               showActiveFilters={false}
@@ -1623,7 +1634,7 @@ export default function ChekiLibraryScreen() {
         ref={searchBarRef}
         placement="stacked"
         allowToolbarIntegration={false}
-        placeholder="搜索艺人、活动或备注等关键词"
+        placeholder="搜索艺人、活动、标签或备注"
         cancelButtonText="取消"
         autoCapitalize="none"
         hideWhenScrolling

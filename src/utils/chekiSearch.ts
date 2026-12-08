@@ -14,6 +14,7 @@ interface ChekiRecordSearchFields {
   recordNotes: string | null;
   artistText: string | null;
   eventTitle: string | null;
+  tagNames?: string[];
 }
 
 interface ChekiItemSearchFields extends ChekiRecordSearchFields {
@@ -27,6 +28,7 @@ export function buildChekiItemSearchIndex(fields: ChekiItemSearchFields): string
     fields.itemNotes,
     fields.artistText,
     fields.eventTitle,
+    ...(fields.tagNames ?? []),
   ]);
 }
 
@@ -38,6 +40,7 @@ export function buildChekiRecordSearchIndex(
     fields.recordNotes,
     fields.artistText,
     fields.eventTitle,
+    ...(fields.tagNames ?? []),
     ...fields.itemNotes,
   ]);
 }
