@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-09
+
+### Added
+- 新增年度总结功能
+
+### Fixed
+- 切册支持按标签名称搜索拍立得和记录。
+- 修复切册记录较多时滚动位置不稳定的问题。
+
 ## [2.3.0] - 2026-12-04
 
 ### Added
