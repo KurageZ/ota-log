@@ -20,6 +20,8 @@ export function ImageResultPreview({
   onShare,
   toggleRow,
   footerLink,
+  saveAll,
+  previewContent,
   imageBorderRadius = 12,
 }: {
   uri: string;
@@ -27,14 +29,17 @@ export function ImageResultPreview({
   busyAction?: ImagePreviewBusyAction;
   saved?: boolean;
   onClose: () => void;
-  onSave: () => void;
+  onSave?: () => void;
+  previewContent?: ReactNode;
   onShare: () => void;
   toggleRow?: ReactNode;
   footerLink?: ReactNode;
+  saveAll?: { label: string; saved: boolean; onPress: () => void };
   imageBorderRadius?: number;
 }) {
   const isBusy = busyAction !== null;
   const saving = busyAction === 'saving';
+  const primarySaved = saveAll?.saved ?? saved;
   const sharing = busyAction === 'sharing';
 
   return (
@@ -65,11 +70,11 @@ export function ImageResultPreview({
         </View>
 
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Image
+          {previewContent ?? <Image
             source={{ uri }}
             resizeMode="contain"
             style={{ width: '100%', height: '100%', borderRadius: imageBorderRadius }}
-          />
+          />}
         </View>
 
         {toggleRow}
@@ -78,8 +83,8 @@ export function ImageResultPreview({
           <TouchableOpacity
             accessibilityRole="button"
             activeOpacity={0.75}
-            disabled={isBusy || saved}
-            onPress={onSave}
+            disabled={isBusy || primarySaved}
+            onPress={saveAll?.onPress ?? onSave}
             style={{
               flex: 1,
               minHeight: 50,
@@ -89,19 +94,26 @@ export function ImageResultPreview({
               justifyContent: 'center',
               flexDirection: 'row',
               gap: 8,
-              backgroundColor: saved ? 'rgba(255,255,255,0.18)' : '#ffffff',
+              backgroundColor: primarySaved ? 'rgba(255,255,255,0.18)' : '#ffffff',
               opacity: isBusy ? 0.55 : 1,
             }}
           >
-            {saving ? (
+            {saving && !saveAll ? (
               <ActivityIndicator size="small" color="#111114" />
             ) : (
-              <AppIcon name={saved ? 'statusCompleted' : 'save'} size={18} color={saved ? '#ffffff' : '#111114'} />
+              <AppIcon name={primarySaved ? 'statusCompleted' : 'save'} size={18} color={primarySaved ? '#ffffff' : '#111114'} />
             )}
-            <Text style={{ color: saved ? '#ffffff' : '#111114', fontSize: 15, fontWeight: '800' }}>
-              {saved ? '已保存' : '保存到相册'}
+            <Text style={{ color: primarySaved ? '#ffffff' : '#111114', fontSize: 15, fontWeight: '800' }}>
+              {saveAll?.label ?? (saved ? '已保存' : '保存到相册')}
             </Text>
           </TouchableOpacity>
+
+          {saveAll && onSave && <TouchableOpacity accessibilityRole="button" accessibilityLabel="保存当前页"
+            disabled={isBusy || saved} onPress={onSave}
+            style={{ minHeight: 50, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center',
+              backgroundColor: 'rgba(255,255,255,0.16)', opacity: isBusy || saved ? 0.55 : 1 }}>
+            <Text style={{ color: '#fff', fontWeight: '700' }}>{saved ? '本页已保存' : '保存本页'}</Text>
+          </TouchableOpacity>}
 
           <TouchableOpacity
             accessibilityRole="button"

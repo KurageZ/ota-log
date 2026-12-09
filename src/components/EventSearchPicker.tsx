@@ -1,11 +1,14 @@
-import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
+import { BottomSheetFlatList, BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { Event } from '../types/models';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from './AppIcon';
 
-export function EventSearchPicker({ events, selectedIds, searchValue, onSearchChange, onSelect, onRemove }: {
-  events: Event[];
+type EventOption = Pick<Event, 'id' | 'title' | 'event_date'>;
+
+export function EventSearchPicker({ events, selectedIds, searchValue, onSearchChange, onSelect, onRemove, expanded = false }: {
+  expanded?: boolean;
+  events: EventOption[];
   selectedIds: string[];
   searchValue: string;
   onSearchChange: (value: string) => void;
@@ -19,10 +22,10 @@ export function EventSearchPicker({ events, selectedIds, searchValue, onSearchCh
   const candidates = events.filter((event) => !selectedSet.has(event.id)
     && (!query || event.title.toLowerCase().includes(query) || event.event_date.includes(query)));
   // 与艺人选择器一致，限制嵌套滚动区的渲染数量，其余通过搜索定位。
-  const visibleCandidates = candidates.slice(0, query ? 80 : 32);
+  const visibleCandidates = expanded ? candidates : candidates.slice(0, query ? 80 : 32);
   const hiddenCount = candidates.length - visibleCandidates.length;
 
-  const renderEvent = (event: Event, selected: boolean) => (
+  const renderEvent = (event: EventOption, selected: boolean) => (
     <TouchableOpacity
       key={event.id}
       accessibilityRole="button"
@@ -40,8 +43,12 @@ export function EventSearchPicker({ events, selectedIds, searchValue, onSearchCh
     </TouchableOpacity>
   );
 
+  const emptyMessage = <Text style={{ padding: 14, textAlign: 'center', fontSize: 13, color: colors.textMuted }}>
+    {query ? '没有找到匹配的活动' : '暂无可选活动'}
+  </Text>;
+
   return (
-    <View>
+    <View style={expanded ? { flex: 1 } : undefined}>
       {selectedEvents.length > 0 ? (
         <View style={{ marginBottom: 10 }}>
           <Text style={{ marginBottom: 6, fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>已选中</Text>
@@ -64,11 +71,22 @@ export function EventSearchPicker({ events, selectedIds, searchValue, onSearchCh
           style={{ flex: 1, fontSize: 13, color: colors.text }}
         />
       </View>
-      <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 236, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder }}>
-        {visibleCandidates.map((event) => renderEvent(event, false))}
-        {candidates.length === 0 ? <Text style={{ padding: 14, textAlign: 'center', fontSize: 13, color: colors.textMuted }}>{query ? '没有找到匹配的活动' : '暂无可选活动'}</Text> : null}
-        {hiddenCount > 0 ? <Text style={{ padding: 12, textAlign: 'center', fontSize: 12, color: colors.textMuted }}>还有 {hiddenCount} 场活动，输入关键词继续筛选</Text> : null}
-      </ScrollView>
+      {expanded ? (
+        <BottomSheetFlatList<EventOption>
+          data={candidates}
+          keyExtractor={(event) => event.id}
+          renderItem={({ item }) => renderEvent(item, false)}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={emptyMessage}
+          style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}
+        />
+      ) : (
+        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 236, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder }}>
+          {visibleCandidates.map((event) => renderEvent(event, false))}
+          {candidates.length === 0 && emptyMessage}
+          {hiddenCount > 0 ? <Text style={{ padding: 12, textAlign: 'center', fontSize: 12, color: colors.textMuted }}>还有 {hiddenCount} 场活动，输入关键词继续筛选</Text> : null}
+        </ScrollView>
+      )}
     </View>
   );
 }

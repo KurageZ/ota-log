@@ -212,13 +212,13 @@ export class ChekiRepository {
       period.params,
     );
   }
-  async getMonthlyCountsByYear(year: number): Promise<number[]> {
+  async getMonthlyCountsByYear(year: number, endDate = `${year}-12-31`): Promise<number[]> {
     const rows = await this.db.getAllAsync<{ month: string; count: number }>(
       `SELECT strftime('%m', COALESCE(date, created_at)) AS month, SUM(quantity) AS count
        FROM cheki_records
-       WHERE strftime('%Y', COALESCE(date, created_at)) = ?
+       WHERE strftime('%Y-%m-%d', COALESCE(date, created_at)) BETWEEN ? AND ?
        GROUP BY month`,
-      [String(year)],
+      [`${year}-01-01`, endDate],
     );
     const counts = new Map(rows.map((row) => [row.month, row.count]));
     return Array.from({ length: 12 }, (_, index) => counts.get(String(index + 1).padStart(2, '0')) ?? 0);

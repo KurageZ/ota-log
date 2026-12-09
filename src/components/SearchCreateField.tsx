@@ -8,11 +8,11 @@ import { AppIcon, type AppIconName } from './AppIcon';
 /** 艺人和标签共用的搜索框与无匹配时快捷新建入口。 */
 export function SearchCreateField({
   searchValue, onSearchChange, placeholder, onCreate, creating = false, disabled = false,
-  entityLabel = '艺人', createIcon = 'artist', inputVariant = 'plain', preserveComposition = false,
+  expanded = false, entityLabel = '艺人', createIcon = 'artist', inputVariant = 'plain', preserveComposition = false,
 }: {
   searchValue: string; onSearchChange: (value: string) => void; placeholder: string;
   onCreate?: () => void; creating?: boolean; disabled?: boolean;
-  entityLabel?: string; createIcon?: AppIconName; inputVariant?: 'plain' | 'bottomSheet'; preserveComposition?: boolean;
+  expanded?: boolean; entityLabel?: string; createIcon?: AppIconName; inputVariant?: 'plain' | 'bottomSheet'; preserveComposition?: boolean;
 }) {
   const { colors, isDark } = useAppTheme();
   const SearchInput = inputVariant === 'bottomSheet' ? BottomSheetTextInput : TextInput;
@@ -29,12 +29,12 @@ export function SearchCreateField({
         borderWidth: 1,
         borderColor: colors.inputBorder,
         paddingHorizontal: 10,
-        height: 44,
+        height: expanded ? 50 : 44,
         marginBottom: 8,
       }}>
-        <AppIcon name="search" size={14} color={colors.placeholder} />
+        <AppIcon name="search" size={expanded ? 18 : 14} color={colors.placeholder} />
         <SearchInput
-          style={{ flex: 1, fontSize: 13, color: colors.text }}
+          style={{ flex: 1, height: expanded ? 48 : undefined, paddingVertical: expanded ? 0 : undefined, fontSize: expanded ? 16 : 13, color: colors.text }}
           accessibilityLabel={placeholder}
           editable={!disabled && !creating}
           placeholder={placeholder}

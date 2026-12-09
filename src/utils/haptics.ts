@@ -58,6 +58,14 @@ export function hapticDragEnd(): void {
   }
 }
 
+export function hapticPageChange(): void {
+  if (Platform.OS === 'ios') {
+    runHaptic(() => Haptics.selectionAsync());
+  } else if (Platform.OS === 'android') {
+    runHaptic(() => Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Segment_Tick));
+  }
+}
+
 /**
  * A copy succeeded.
  * iOS: success notification. Android: system confirmation feedback.

@@ -12,6 +12,7 @@ export function ArtistPickerList({
   selectedIds,
   oshiArtistId,
   isDark,
+  expanded = false,
   maxHeight,
   onPressArtist,
   emptyComponent,
@@ -27,6 +28,7 @@ export function ArtistPickerList({
   selectedIds?: Set<string> | string[];
   oshiArtistId?: string | null;
   isDark: boolean;
+  expanded?: boolean;
   maxHeight: number;
   onPressArtist: (artist: Artist) => void;
   emptyComponent: ReactElement;
@@ -76,11 +78,12 @@ export function ArtistPickerList({
 
   return (
     <View style={{
-      height: artists.length === 0 ? undefined : Math.min(
+      flex: expanded ? 1 : undefined,
+      height: expanded || artists.length === 0 ? undefined : Math.min(
         maxHeight,
         Math.max(ARTIST_OPTION_ROW_HEIGHT, artists.length * ARTIST_OPTION_ROW_HEIGHT),
       ),
-      maxHeight,
+      maxHeight: expanded ? undefined : maxHeight,
       borderRadius: 10,
       overflow: 'hidden',
       borderWidth: 1,

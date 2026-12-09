@@ -1,3 +1,4 @@
+import { YearbookLink } from '../../../src/features/yearbook/yearbook-link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, TouchableOpacity, Platform } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
@@ -681,6 +682,7 @@ export default function HomeScreen() {
     colors,
     isDark,
   ]);
+  const calendarDate = new Date();
   const renderedHomeCards = homeCards.map(renderHomeCard);
   const hasRenderedHomeCards = renderedHomeCards.some(Boolean);
   const scrollContent = (
@@ -706,6 +708,7 @@ export default function HomeScreen() {
         ) : null}
 
         {renderPinnedInfo()}
+        {calendarDate.getMonth() === 11 && <YearbookLink year={calendarDate.getFullYear()} />}
 
         {hasRenderedHomeCards ? renderedHomeCards : (
           <HomeCardsEmptyState onCustomizePress={() => router.push('/settings/home')} />

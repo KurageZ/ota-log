@@ -1,3 +1,4 @@
+import { loadYearbook } from '../../features/yearbook/yearbook';
 import Database from 'better-sqlite3';
 import { SCHEMA_STATEMENTS } from '../schema';
 import { createAsyncSQLiteAdapter } from './fixtures/sqliteTestAdapter';
@@ -228,6 +229,30 @@ describe('Cheki repositories', () => {
 
   afterEach(() => {
     rawDb.close();
+  });
+
+  test('yearbook uses completed events, dated cut quantities and a shared cutoff', async () => {
+    const db = { rawDb: createAsyncSQLiteAdapter(rawDb), cheki: chekiRepository, artists: artistRepository };
+    const book = await loadYearbook(db, '2026', '2026-03-31');
+    expect(book.months[2].map(event => event.title)).toEqual(['Completed Event']);
+    expect(book.events).toHaveLength(1);
+    expect(book.total).toBe(4);
+    expect(book.monthlyCheki).toEqual([0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(book.topChekiEvents).toEqual([{ id: 'event-1', title: 'Completed Event', count: 4 }]);
+    expect(book.cuts.filter(cut => cut.uri)).toEqual([expect.objectContaining({ eventId: 'event-1', spec: 'three_inch_portrait' })]);
+    expect(book.winners.map(row => row.artistId)).toEqual(['artist-1']);
+    rawDb.prepare("UPDATE cheki_records SET quantity = 3 WHERE id = 'manual-2'").run();
+    const full = await loadYearbook(db, '2026', '2027-01-01');
+    expect(full.events).toHaveLength(1);
+    expect(full.monthlyCheki).toEqual([0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(full.topChekiEvents).toEqual(book.topChekiEvents);
+    rawDb.prepare("UPDATE cheki_records SET event_id = 'event-2' WHERE artist_id = 'artist-2'").run();
+    const tied = await loadYearbook(db, '2026', '2027-01-01');
+    expect(tied.topChekiEvents.map(row => [row.id, row.count])).toEqual([['event-1', 4], ['event-2', 4]]);
+    expect((await loadYearbook(db, '2026', '2026-03-31')).topChekiEvents).toEqual(book.topChekiEvents);
+    expect(full.winners.map(row => row.artistId).sort()).toEqual(['artist-1', 'artist-2']);
+    expect((await loadYearbook(db, '2025')).events).toEqual([]);
+    expect(book.artistOptions.map(artist => artist.id)).toContain('artist-1');
   });
 
   test('aggregates photo and manual counts and prices together', async () => {

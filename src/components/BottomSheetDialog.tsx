@@ -31,7 +31,7 @@ interface BottomSheetDialogProps {
   headerAccessory?: ReactNode;
   headerLeading?: ReactNode;
   onBack?: () => void;
-  scrollable?: boolean;
+  scrollable?: boolean | 'child';
   snapPoints?: Array<number | string>;
   maxDynamicContentSize?: number;
   maxHeightRatio?: number;
@@ -233,7 +233,12 @@ export function BottomSheetDialog({
       }}
       onDismiss={handleDismiss}
     >
-      {scrollable ? (
+      {scrollable === 'child' ? (
+        <View style={[{ flex: 1, paddingHorizontal: ADAPTIVE_GUTTER[getWindowMode(width)], paddingTop: 8, paddingBottom: insets.bottom + 12 }, contentContainerStyle]}>
+          {header}
+          {children}
+        </View>
+      ) : scrollable ? (
         <BottomSheetScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

@@ -30,6 +30,7 @@ export function ArtistSearchPicker({
   onRemoveArtist,
   parentNameMap,
   placeholder = '搜索艺人...',
+  expanded = false,
   maxHeight = 220,
   usePlainScroll = true,
   renderLimit,
@@ -62,6 +63,7 @@ export function ArtistSearchPicker({
   onRemoveArtist: (artist: Artist) => void;
   parentNameMap?: Record<string, string>;
   placeholder?: string;
+  expanded?: boolean;
   maxHeight?: number;
   usePlainScroll?: boolean;
   renderLimit?: number;
@@ -153,7 +155,7 @@ export function ArtistSearchPicker({
   };
 
   return (
-    <View>
+    <View style={expanded ? { flex: 1, alignSelf: 'stretch' } : undefined}>
       {resolvedSelectedArtists.length > 0 || hasExtraSelectedRows ? (
         <View style={{ marginBottom: 10 }}>
           {selectedLabel ? (
@@ -247,7 +249,7 @@ export function ArtistSearchPicker({
         </View>
       ) : null}
 
-      <SearchCreateField searchValue={searchValue} onSearchChange={onSearchChange} placeholder={placeholder}
+      <SearchCreateField expanded={expanded} searchValue={searchValue} onSearchChange={onSearchChange} placeholder={placeholder}
         inputVariant={inputVariant} onCreate={canCreateArtist ? handleCreateArtist : undefined} creating={creatingArtist} />
 
       <ArtistPickerList
@@ -255,6 +257,7 @@ export function ArtistSearchPicker({
         selectedIds={hideSelectedFromCandidates ? [] : selectedSet}
         oshiArtistId={oshiArtistId}
         isDark={isDark}
+        expanded={expanded}
         maxHeight={maxHeight}
         usePlainScroll={usePlainScroll}
         renderLimit={candidateRenderLimit}

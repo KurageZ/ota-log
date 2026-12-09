@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -5,10 +6,14 @@ import { MenuCard, MenuItem, SectionLabel } from '../../src/components/SettingsM
 import { useAppTheme } from '../../src/theme/appTheme';
 import { SCROLL_SCREEN_SAFE_AREA_EDGES } from '../../src/utils/safeArea';
 
+import { StatsPeriodPicker } from '../../src/components/StatsPeriodPicker';
+import { createStatsRangeForDate } from '../../src/utils/statsDateRange';
+
 const MIX_AND_CALL_URL = 'https://dzyxdd.github.io/MixAndCall/';
 const IEVENT_URL = 'https://ievent.life/';
 
 export default function ToolboxScreen() {
+  const [choosingYear, setChoosingYear] = useState(false);
   const { colors } = useAppTheme();
   const toolTints = colors.toolsMenu;
   const showChekiCropDemo = __DEV__ && process.env.EXPO_OS === 'ios';
@@ -22,8 +27,15 @@ export default function ToolboxScreen() {
       >
         {process.env.EXPO_OS !== 'web' ? (
           <View style={{ marginBottom: 16 }}>
-            <SectionLabel label="影像" />
+            <SectionLabel label="分享" />
             <MenuCard>
+              <MenuItem
+                icon="stats"
+                label="年度总结"
+                subtitle="选择年份，回顾活动和拍立得记录"
+                tint={toolTints.planner}
+                onPress={() => setChoosingYear(true)}
+              />
               <MenuItem
                 icon="images"
                 label="拍切姿势"
@@ -75,6 +87,18 @@ export default function ToolboxScreen() {
           </MenuCard>
         </View>
       </ScrollView>
+      {choosingYear && (
+        <StatsPeriodPicker
+          visible
+          preset="year"
+          period={createStatsRangeForDate('year', new Date())}
+          onClose={() => setChoosingYear(false)}
+          onSelect={({ startDate }) => {
+            setChoosingYear(false);
+            router.push({ pathname: '/yearbook', params: { year: startDate!.slice(0, 4) } });
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
