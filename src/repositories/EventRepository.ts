@@ -1,3 +1,4 @@
+import { EventScheduleRepository } from './EventScheduleRepository';
 import { SQLiteDatabase } from 'expo-sqlite';
 import {
   Artist,
@@ -8,7 +9,6 @@ import {
   EventSessionScheduleInput,
   EventStatus,
   EventType,
-  CreateEventTimetableEntryInput,
   UpdateEventWithScheduleInput,
 } from '../types/models';
 import { generateId } from '../utils/uuid';
@@ -175,26 +175,6 @@ export class EventRepository {
     }
     if (sessions.some((session) => session.timetable.some((entry) => !entry.title.trim()))) {
       throw new Error('Timetable entry title is required');
-    }
-  }
-
-  private async insertTimetableRows(
-    sessionId: string,
-    timetable: CreateEventTimetableEntryInput[],
-    now: string,
-  ): Promise<void> {
-    for (const [entryIndex, entry] of timetable.entries()) {
-      await this.db.runAsync(
-        `INSERT INTO event_timetable_entries
-           (id, session_id, title, artist_id, start_time, end_time, notes,
-            sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          generateId(), sessionId, entry.title, entry.artist_id ?? null,
-          entry.start_time ?? null, entry.end_time ?? null, entry.notes ?? null,
-          entryIndex, now, now,
-        ],
-      );
     }
   }
 
@@ -1094,7 +1074,7 @@ export class EventRepository {
             session.sort_order ?? index, now, now,
           ],
         );
-        await this.insertTimetableRows(sessionId, session.timetable, now);
+        await new EventScheduleRepository(this.db).insertTimetableRows(sessionId, session.timetable);
       }
       await this.replaceArtistRows(eventId, input.artist_ids);
     });
@@ -1185,7 +1165,7 @@ export class EventRepository {
             ],
           );
         }
-        await this.insertTimetableRows(sessionId, session.timetable, now);
+        await new EventScheduleRepository(this.db).insertTimetableRows(sessionId, session.timetable);
       }
 
       await this.replaceArtistRows(id, input.artist_ids);

@@ -4,6 +4,7 @@ import type { Artist } from '../../types/models';
 import {
   EventTimetableEditor,
   createEmptyTimetableEntry,
+  toTimetableReplacementInput,
   type EventTimetableEntryDraft,
 } from '../EventTimetableEditor';
 
@@ -80,6 +81,27 @@ describe('EventTimetableEditor', () => {
 
   afterEach(() => {
     act(() => renderer.unmount());
+  });
+
+  test('keeps priority, attendance and stage delay when editing notes', () => {
+    const plan = { stage: 'A', kind: 'benefit', priority: 2, watched: 1, delay_minutes: 8 } as const;
+    act(() => { renderer = create(<Harness initialEntries={[makeEntry({ title: 'A', ...plan })]} />); });
+    act(() => renderer.root.findByProps({ placeholder: '备注' }).props.onChangeText('签名'));
+    expect(toTimetableReplacementInput(renderer.root.findByType(EventTimetableEditor).props.entries))
+      .toEqual([expect.objectContaining({ ...plan, notes: '签名' })]);
+  });
+
+  test('adds a separate benefit slot without copying live times or plans', () => {
+    const live = makeEntry({ title: 'A', artist_id: 'a1', stage: '主舞台', priority: 2, watched: 1, start_time: '13:00' });
+    act(() => { renderer = create(<Harness initialEntries={[live]} />); });
+    act(() => renderer.root.findAllByProps({ accessibilityLabel: 'A添加特典时间' })[0].props.onPress());
+    const rows = renderer.root.findByType(EventTimetableEditor).props.entries;
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual(live);
+    expect(rows[1]).toMatchObject({ title: 'A', artist_id: 'a1', kind: 'benefit', start_time: '' });
+    expect(rows[1].stage).toBeUndefined();
+    expect(rows[1].priority).toBeUndefined();
+    expect(rows[1].watched).toBeUndefined();
   });
 
   test('matches artists while typing the entry name and associates on tap', async () => {

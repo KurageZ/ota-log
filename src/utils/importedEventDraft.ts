@@ -49,6 +49,7 @@ export async function prepareImportedEventDraft(
       venue: session.venue ?? '',
       timetable: session.timetable.map((entry, entryIndex) => ({
         key: `ievent-entry-${session.sourceEventId}-${entryIndex}`,
+        kind: entry.kind,
         source_artist_name: entry.artistName ?? undefined,
         title: entry.title,
         artist_id: entry.artistName

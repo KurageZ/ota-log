@@ -47,7 +47,7 @@ export default function EditEventScreen() {
           venue: session.venue ?? '',
           timetable: timetables[sessionIndex].map((entry) => ({
             key: entry.id,
-            id: entry.id,
+            ...entry,
             title: entry.title,
             artist_id: entry.artist_id ?? '',
             start_time: entry.start_time ?? '',

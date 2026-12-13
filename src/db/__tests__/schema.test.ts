@@ -57,6 +57,7 @@ describe('Fresh database schema', () => {
     expect(columns(db, 'event_timetable_entries')).toEqual([
       'id', 'session_id', 'title', 'artist_id', 'start_time', 'end_time',
       'notes', 'sort_order', 'created_at', 'updated_at',
+      'stage', 'kind', 'priority', 'watched', 'delay_minutes',
     ]);
     expect(columns(db, 'event_artists')).toEqual([
       'event_id', 'artist_id', 'sort_order',

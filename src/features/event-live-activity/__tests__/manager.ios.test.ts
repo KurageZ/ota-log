@@ -57,6 +57,7 @@ function timetableEntry(
 ): EventTimetableEntry {
   return {
     id,
+    stage: null, kind: 'live', priority: 0, watched: 0, delay_minutes: 0,
     session_id: session.id,
     title,
     artist_id: null,

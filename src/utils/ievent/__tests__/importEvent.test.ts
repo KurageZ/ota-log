@@ -182,9 +182,10 @@ describe('parseImportedEventPage', () => {
       timetable: [
         expect.objectContaining({
           title: '绮幻人形KisMetis',
-          notes: '特典会时间：11:40~13:10',
+          notes: null,
           artistName: '绮幻人形KisMetis',
         }),
+        expect.objectContaining({ kind: 'benefit', startTime: '11:40', endTime: '13:10' }),
         expect.objectContaining({ title: '大合影', artistName: null }),
       ],
     }));
@@ -423,8 +424,12 @@ describe('parseImportedEventPage', () => {
         title: '绮幻人形KisMetis',
         startTime: '11:00',
         endTime: '11:20',
-        notes: '特典会时间：11:40~13:10',
+        notes: null,
         artistName: '绮幻人形KisMetis',
+      },
+      {
+        title: '绮幻人形KisMetis', artistName: '绮幻人形KisMetis', kind: 'benefit',
+        startTime: '11:40', endTime: '13:10', notes: null,
       },
       {
         title: '大合影',

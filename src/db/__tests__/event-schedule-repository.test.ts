@@ -1,3 +1,4 @@
+import { CURRENT_VERSION, runMigrations } from '../migrations';
 import Database from 'better-sqlite3';
 import { EventScheduleRepository } from '../../repositories/EventScheduleRepository';
 import { SCHEMA_STATEMENTS } from '../schema';
@@ -35,6 +36,38 @@ describe('EventScheduleRepository', () => {
   });
 
   afterEach(() => db.close());
+
+  test('upgrades a populated v28 timetable without changing the original times or notes', async () => {
+    for (const field of ['stage', 'kind', 'priority', 'watched', 'delay_minutes']) {
+      db.exec(`ALTER TABLE event_timetable_entries DROP COLUMN ${field}`);
+    }
+    db.exec(`PRAGMA user_version = 28;
+      INSERT INTO event_timetable_entries VALUES
+        ('old', 'session-1', '旧节目', 'artist', '19:00', '19:30', '备注', 0, 'old', 'old')`);
+    await runMigrations(createAsyncSQLiteAdapter(db));
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_VERSION);
+    expect(await repository.findTimetable('session-1')).toEqual([expect.objectContaining({
+      id: 'old', artist_id: 'artist', title: '旧节目', start_time: '19:00', end_time: '19:30',
+      notes: '备注', stage: null, kind: 'live', priority: 0, watched: 0, delay_minutes: 0,
+    })]);
+  });
+
+  test('stores plans independently of watching and shifts only selected stage entries', async () => {
+    const [a, b, c] = await repository.replaceTimetable('session-1', [
+      { title: 'A', stage: 'A', priority: 2, start_time: '18:00' },
+      { title: 'B', stage: 'A', kind: 'benefit', watched: 1 },
+      { title: 'C', stage: 'B' },
+    ]);
+    await repository.updateTimetableEntry(a.id, { watched: 1 });
+    await repository.updateTimetableEntry(b.id, { priority: 1 });
+    await repository.updatePlanEntries([a.id, b.id], { delay_minutes: 7 });
+    await repository.updatePlanEntries([a.id, b.id], { priority: 2 });
+    expect(await repository.findTimetable('session-1')).toEqual([
+      expect.objectContaining({ ...a, watched: 1, delay_minutes: 7, updated_at: expect.any(String) }),
+      expect.objectContaining({ ...b, priority: 2, delay_minutes: 7, updated_at: expect.any(String) }),
+      c,
+    ]);
+  });
 
   test('creates, updates, reorders, and protects the last dated session', async () => {
     const second = await repository.createSession('event', {

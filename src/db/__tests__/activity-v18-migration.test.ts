@@ -174,6 +174,7 @@ describe('Activity v18 migration', () => {
     expect(columns(db, 'event_timetable_entries')).toEqual([
       'id', 'session_id', 'title', 'artist_id', 'start_time', 'end_time',
       'notes', 'sort_order', 'created_at', 'updated_at',
+      'stage', 'kind', 'priority', 'watched', 'delay_minutes',
     ]);
     expect(db.prepare(`SELECT title, actual_expense, review_score, notes
       FROM events WHERE id = 'event-v17'`).get()).toEqual({

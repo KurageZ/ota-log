@@ -1,5 +1,5 @@
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
-import type { Artist, CreateEventTimetableEntryInput } from '../types/models';
+import type { Artist, CreateEventTimetableEntryInput, TimetablePlan } from '../types/models';
 import { getArtistPrimaryName } from '../utils/artistDisplay';
 import { resolveAvatarSource } from '../utils/avatarSource';
 import { withAlpha } from '../utils/color';
@@ -9,7 +9,7 @@ import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from './AppIcon';
 import { OshiAvatar } from './Oshi';
 
-export interface EventTimetableEntryDraft {
+export interface EventTimetableEntryDraft extends Partial<TimetablePlan> {
   key: string;
   id?: string;
   source_artist_name?: string;
@@ -35,6 +35,11 @@ export function toTimetableReplacementInput(
   entries: EventTimetableEntryDraft[],
 ): CreateEventTimetableEntryInput[] {
   return entries.map((entry) => ({
+    stage: entry.stage?.trim() || null,
+    kind: entry.kind,
+    priority: entry.priority,
+    watched: entry.watched,
+    delay_minutes: entry.delay_minutes,
     title: entry.title,
     artist_id: entry.artist_id || null,
     start_time: entry.start_time || null,
@@ -340,6 +345,41 @@ export function EventTimetableEditor({
                   />
                 </View>
               </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 4, flexWrap: 'wrap' }}>
+                <View style={{ flexGrow: 1, flexBasis: 90 }}>
+                  <EditorInput
+                    value={entry.stage ?? ''}
+                    onChangeText={stage => updateEntry(entry.key, { stage, delay_minutes: 0 })}
+                    placeholder="舞台 / 区域"
+                    compact
+                  />
+                </View>
+                {(['live', 'benefit', 'other'] as const).map(kind => {
+                  const selected = (entry.kind ?? 'live') === kind;
+                  return (
+                    <TouchableOpacity key={kind} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                      disabled={selected} onPress={() => updateEntry(entry.key, { kind, delay_minutes: entry.stage ? entry.delay_minutes : 0 })}
+                      style={{ padding: 7, borderRadius: 8, backgroundColor: selected ? colors.accentSoft : 'transparent' }}>
+                      <Text style={{ color: selected ? colors.accent : colors.textSecondary, fontWeight: selected ? '700' : '400' }}>
+                        {{ live: 'Live', benefit: '特典会', other: '其他' }[kind]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {(entry.kind ?? 'live') === 'live' && !!entry.title.trim() && (
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={entry.title + '添加特典时间'}
+                  onPress={() => {
+                    const benefit: EventTimetableEntryDraft = {
+                      ...createEmptyTimetableEntry(), kind: 'benefit', title: entry.title,
+                      artist_id: entry.artist_id, source_artist_name: entry.source_artist_name,
+                    };
+                    onChange([...entries.slice(0, entryIndex + 1), benefit, ...entries.slice(entryIndex + 1)]);
+                  }}
+                  style={{ alignSelf: 'flex-start', paddingVertical: 9 }}>
+                  <Text style={{ color: colors.accentText, fontWeight: '600' }}>＋ 添加特典时间</Text>
+                </TouchableOpacity>
+              )}
           </View>
         );
       })}

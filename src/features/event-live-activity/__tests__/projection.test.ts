@@ -28,6 +28,7 @@ function entry(
   title = id,
 ): EventTimetableEntry {
   return {
+    stage: null, kind: 'live', priority: 0, watched: 0, delay_minutes: 0,
     id, session_id: 'session-1', title, artist_id: null, start_time: startTime,
     end_time: endTime, notes: null, sort_order: sortOrder,
     created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
