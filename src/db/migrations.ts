@@ -12,6 +12,7 @@ import {
 } from './legacyChekiMigration';
 import { generateId } from '../utils/uuid';
 import {
+  TIMETABLE_PLAN_COLUMNS,
   ACTIVITY_V2_SCHEMA_STATEMENTS,
   ACTIVITY_V2_SUMMARY_VIEW_STATEMENTS,
   ACTIVITY_V2_TIME_INDEX_STATEMENTS,
@@ -26,7 +27,7 @@ import {
 import { CHEKI_WIDGET_GROUP_SCHEMA_STATEMENTS } from './chekiWidgetGroupSchema';
 import { defaultChekiWidgetGroupName, type ChekiWidgetSlot } from '../types/chekiWidgetGroups';
 
-export const CURRENT_VERSION = 28;
+export const CURRENT_VERSION = 29;
 
 interface LegacyEventV17Row {
   id: string;
@@ -630,6 +631,16 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
     }
     if (version >= 25 && version < 27) {
       await db.runAsync('ALTER TABLE artist_collections ADD COLUMN auto_include_members INTEGER NOT NULL DEFAULT 1 CHECK (auto_include_members IN (0, 1))');
+    }
+    if (version < 29) {
+      const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(event_timetable_entries)');
+      await db.withTransactionAsync(async () => {
+        for (const definition of TIMETABLE_PLAN_COLUMNS) {
+          if (!columns.some(column => column.name === definition.split(' ')[0])) {
+            await db.runAsync(`ALTER TABLE event_timetable_entries ADD COLUMN ${definition}`);
+          }
+        }
+      });
     }
     // Future versions: add more `if (version < N)` blocks here
   }

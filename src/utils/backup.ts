@@ -762,8 +762,8 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
         await db.rawDb.runAsync(
           `INSERT OR REPLACE INTO event_timetable_entries
              (id, session_id, title, artist_id, start_time, end_time, notes,
-              sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              stage, kind, priority, watched, delay_minutes, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             String(entry.id),
             String(entry.session_id),
@@ -772,6 +772,11 @@ export async function restoreBackupData(db: Repositories, data: ImportDataShape)
             entry.start_time ?? null,
             entry.end_time ?? null,
             entry.notes ?? null,
+            entry.stage ?? null,
+            entry.kind ?? 'live',
+            entry.priority ?? 0,
+            entry.watched ?? 0,
+            entry.delay_minutes ?? 0,
             Number(entry.sort_order ?? 0),
             String(entry.created_at),
             String(entry.updated_at),

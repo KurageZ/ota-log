@@ -1,3 +1,11 @@
+export const TIMETABLE_PLAN_COLUMNS = [
+  "stage TEXT",
+  "kind TEXT NOT NULL DEFAULT 'live' CHECK (kind IN ('live', 'benefit', 'other'))",
+  "priority INTEGER NOT NULL DEFAULT 0 CHECK (priority IN (0, 1, 2))",
+  "watched INTEGER NOT NULL DEFAULT 0 CHECK (watched IN (0, 1))",
+  "delay_minutes INTEGER NOT NULL DEFAULT 0",
+];
+
 export function createEventsV2TableSql(tableName = 'events'): string {
   return `CREATE TABLE IF NOT EXISTS ${tableName} (
     id             TEXT PRIMARY KEY,
@@ -114,6 +122,7 @@ export const ACTIVITY_V2_SCHEMA_STATEMENTS = [
     sort_order INTEGER NOT NULL CHECK (sort_order >= 0),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    ${TIMETABLE_PLAN_COLUMNS.join(', ')},
     UNIQUE (session_id, sort_order)
   )`,
 

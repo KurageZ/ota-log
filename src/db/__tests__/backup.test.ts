@@ -610,8 +610,8 @@ describe('backup artist background metadata support', () => {
     ).run(now, now);
     rawDb.prepare(
       `INSERT INTO event_timetable_entries
-         (id, session_id, title, artist_id, start_time, sort_order, created_at, updated_at)
-       VALUES ('entry-schedule', 'session-schedule', '出演', 'artist-schedule', '18:00', 0, ?, ?)`,
+         (stage, kind, priority, watched, delay_minutes, id, session_id, title, artist_id, start_time, sort_order, created_at, updated_at)
+       VALUES ('A', 'benefit', 2, 1, 12, 'entry-schedule', 'session-schedule', '出演', 'artist-schedule', '18:00', 0, ?, ?)`,
     ).run(now, now);
 
     const data = await buildBackupData(repositories);
@@ -640,8 +640,8 @@ describe('backup artist background metadata support', () => {
       .toEqual({ actual_expense: 880 });
     expect(rawDb.prepare("SELECT session_date FROM event_sessions WHERE id = 'session-schedule'").get())
       .toEqual({ session_date: '2026-08-08' });
-    expect(rawDb.prepare("SELECT title FROM event_timetable_entries WHERE id = 'entry-schedule'").get())
-      .toEqual({ title: '出演' });
+    expect(rawDb.prepare("SELECT title, stage, kind, priority, watched, delay_minutes FROM event_timetable_entries WHERE id = 'entry-schedule'").get())
+      .toEqual({ title: '出演', stage: 'A', kind: 'benefit', priority: 2, watched: 1, delay_minutes: 12 });
   });
 
   test('restores a v5-shaped activity as a root event with one default session', async () => {

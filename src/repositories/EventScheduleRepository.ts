@@ -249,6 +249,11 @@ export class EventScheduleRepository {
     const entry: EventTimetableEntry = {
       id: generateId(),
       session_id: sessionId,
+      stage: input.stage ?? null,
+      kind: input.kind ?? 'live',
+      priority: input.priority ?? 0,
+      watched: input.watched ?? 0,
+      delay_minutes: input.delay_minutes ?? 0,
       title: input.title,
       artist_id: input.artist_id ?? null,
       start_time: input.start_time ?? null,
@@ -263,11 +268,12 @@ export class EventScheduleRepository {
     await this.db.runAsync(
       `INSERT INTO event_timetable_entries
          (id, session_id, title, artist_id, start_time, end_time, notes,
-          sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          stage, kind, priority, watched, delay_minutes, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         entry.id, entry.session_id, entry.title, entry.artist_id, entry.start_time,
-        entry.end_time, entry.notes, entry.sort_order, entry.created_at,
+        entry.end_time, entry.notes, entry.stage, entry.kind, entry.priority,
+        entry.watched, entry.delay_minutes, entry.sort_order, entry.created_at,
         entry.updated_at,
       ],
     );
@@ -281,6 +287,7 @@ export class EventScheduleRepository {
     const fields: string[] = [];
     const values: unknown[] = [];
     const keys: Array<keyof CreateEventTimetableEntryInput> = [
+      'stage', 'kind', 'priority', 'watched', 'delay_minutes',
       'title', 'artist_id', 'start_time', 'end_time', 'notes', 'sort_order',
     ];
     for (const key of keys) {
@@ -308,6 +315,21 @@ export class EventScheduleRepository {
     );
   }
 
+  async insertTimetableRows(sessionId: string, entries: CreateEventTimetableEntryInput[]) {
+    for (const [index, entry] of entries.entries()) {
+      await this.createTimetableEntry(sessionId, { ...entry, sort_order: index });
+    }
+  }
+
+  async updatePlanEntries(ids: string[], change: Pick<EventTimetableEntry, 'delay_minutes'> | Pick<EventTimetableEntry, 'priority'>) {
+    const isDelay = 'delay_minutes' in change;
+    await this.db.runAsync(
+      `UPDATE event_timetable_entries SET ${isDelay ? 'delay_minutes' : 'priority'} = ?, updated_at = ?
+       WHERE id IN (${ids.map(() => '?').join(', ')})`,
+      [isDelay ? change.delay_minutes : change.priority, toISODateTime(), ...ids],
+    );
+  }
+
   async replaceTimetable(
     sessionId: string,
     entries: CreateEventTimetableEntryInput[],
@@ -318,23 +340,9 @@ export class EventScheduleRepository {
       throw new Error('Timetable entry title is required');
     }
 
-    const now = toISODateTime();
     await this.db.withTransactionAsync(async () => {
       await this.db.runAsync('DELETE FROM event_timetable_entries WHERE session_id = ?', [sessionId]);
-
-      for (const [entryIndex, entryInput] of entries.entries()) {
-        await this.db.runAsync(
-          `INSERT INTO event_timetable_entries
-             (id, session_id, title, artist_id, start_time, end_time, notes,
-              sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            generateId(), sessionId, entryInput.title, entryInput.artist_id ?? null,
-            entryInput.start_time ?? null, entryInput.end_time ?? null,
-            entryInput.notes ?? null, entryIndex, now, now,
-          ],
-        );
-      }
+      await this.insertTimetableRows(sessionId, entries);
     });
 
     return this.findTimetable(sessionId);

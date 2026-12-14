@@ -103,6 +103,7 @@ function RootNavigator() {
           title: '新建活动',
         }}
       />
+      <Stack.Screen name="events/[id]/timetable" options={{ title: '观演计划', headerTransparent: false, headerStyle: { backgroundColor: colors.header } }} />
       <Stack.Screen name="events/[id]" options={{ title: '活动详情' }} />
       <Stack.Screen
         name="events/[id]/edit"

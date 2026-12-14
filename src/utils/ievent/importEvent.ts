@@ -1,3 +1,4 @@
+import { isValidTime } from '../date';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { ParsedAnnouncement } from '../parseAnnouncement';
 
@@ -17,13 +18,7 @@ interface SourcePerformer {
   name: string;
 }
 
-interface SourceTimetableEntry {
-  title: string;
-  startTime: string | null;
-  endTime: string | null;
-  notes: string | null;
-  artistName: string | null;
-}
+type SourceTimetableEntry = ImportedEventTimetableEntry;
 
 interface SourceEvent {
   title: string | null;
@@ -47,6 +42,7 @@ interface SourceEvent {
 }
 
 export interface ImportedEventTimetableEntry {
+  kind?: 'benefit';
   title: string;
   startTime: string | null;
   endTime: string | null;
@@ -387,13 +383,17 @@ function parseTimetable(props: Record<string, unknown> | null): {
       if (!title) continue;
       const range = parseTimeRange(section.time_range);
       const tokutenRange = asString(section.tokuten_time_range);
+      const benefit = parseTimeRange(tokutenRange);
+      const hasBenefit = isValidTime(benefit.startTime ?? '') && isValidTime(benefit.endTime ?? '');
+      const artistName = asString(section.type) === 'person' ? title : null;
       entries.push({
         title,
         startTime: range.startTime,
         endTime: range.endTime,
-        notes: tokutenRange ? `特典会时间：${tokutenRange}` : null,
-        artistName: asString(section.type) === 'person' ? title : null,
+        notes: tokutenRange && !hasBenefit ? `特典会时间：${tokutenRange}` : null,
+        artistName,
       });
+      if (hasBenefit) entries.push({ title, artistName, ...benefit, kind: 'benefit', notes: null });
     }
   }
 

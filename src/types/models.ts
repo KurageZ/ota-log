@@ -101,7 +101,15 @@ export interface EventSession {
   updated_at: string;
 }
 
-export interface EventTimetableEntry {
+export interface TimetablePlan {
+  stage: string | null;
+  kind: 'live' | 'benefit' | 'other';
+  priority: 0 | 1 | 2;
+  watched: 0 | 1;
+  delay_minutes: number;
+}
+
+export interface EventTimetableEntry extends TimetablePlan {
   id: string;
   session_id: string;
   title: string;
@@ -293,7 +301,7 @@ export type CreateEventWithSessionsInput = Omit<
   sessions: CreateEventSessionInput[];
 };
 
-export interface CreateEventTimetableEntryInput {
+export interface CreateEventTimetableEntryInput extends Partial<TimetablePlan> {
   title: string;
   artist_id?: string | null;
   start_time?: string | null;

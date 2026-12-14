@@ -1337,7 +1337,12 @@ export function EventDetailScreen({
         {/* 时间表 */}
         {timetableSessions.length > 0 ? (
           <>
-            <SectionTitle label="时间表" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <SectionTitle label="时间表" />
+              <TouchableOpacity accessibilityRole="button" onPress={() => router.push(`/events/${id}/timetable`)}>
+                <Text style={{ paddingVertical: 10, fontWeight: '700', color: colors.accent }}>查看观演计划</Text>
+              </TouchableOpacity>
+            </View>
             {timetableSessions.map((session) => {
               const entries = timetables[session.id] ?? [];
               const isCollapsed = collapsedTimetableSessionIds.has(session.id);
@@ -1429,7 +1434,8 @@ export function EventDetailScreen({
                         <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
                           {displayName ? (
                             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>
-                              {displayName}
+                              {entry.priority === 2 ? '必看 · ' : entry.priority === 1 ? '想看 · ' : ''}
+                              {entry.kind === 'benefit' ? '特典会 · ' : ''}{displayName}{entry.watched ? (entry.kind === 'benefit' ? ' · 已参加' : ' · 已看') : ''}
                             </Text>
                           ) : null}
                           {notes ? (
