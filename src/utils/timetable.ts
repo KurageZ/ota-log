@@ -22,10 +22,11 @@ export function planItem(session: Pick<EventSession, 'session_date' | 'title' | 
   const start = entry.start_time ? adjusted(entry.start_time) : null;
   let end = entry.end_time ? adjusted(entry.end_time) : null;
   if (start !== null && end !== null && end < start) end += 1440;
-  const stage = entry.stage || (entry.kind === 'benefit' ? '特典会' : session.title || session.venue || '主舞台');
+  const stage = entry.stage || (entry.kind === 'benefit' ? '特典会' : session.venue || session.title || '主舞台');
+  const stageKey = JSON.stringify([session.venue ?? '', stage]);
   const time = start === null ? (end === null ? '时间待定' : '至 ' + clockLabel(end))
     : clockLabel(start) + (end === null ? '' : '–' + clockLabel(end));
-  return { entry, stage, time, start, end, date: session.session_date, session };
+  return { entry, stage, stageKey, time, start, end, date: session.session_date, session };
 }
 
 export type PlanItem = ReturnType<typeof planItem>;
@@ -37,25 +38,6 @@ export function relatedBenefits(live: PlanItem, items: PlanItem[]) {
     if (live.entry.artist_id && entry.artist_id) return live.entry.artist_id === entry.artist_id;
     return entry.title.trim() === live.entry.title.trim();
   }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
-}
-
-// A benefit session is an attendance window. Show gaps without changing any planned times.
-export function benefitGaps(benefit: PlanItem, items: PlanItem[]) {
-  const { start, end } = benefit;
-  if (start === null || end === null || end <= start) return null;
-  const gaps: string[] = [];
-  let cursor = start;
-  const busy = items.filter((item): item is PlanItem & { start: number; end: number } =>
-    item.date === benefit.date && item.entry.priority > 0 && item.entry.id !== benefit.entry.id
-    && item.start !== null && item.end !== null && item.end > item.start
-    && item.start < end && item.end > start
-  ).sort((a, b) => a.start - b.start);
-  for (const item of busy) {
-    if (item.start > cursor) gaps.push(clockLabel(cursor) + '–' + clockLabel(item.start));
-    cursor = Math.max(cursor, item.end);
-  }
-  if (cursor < end) gaps.push(clockLabel(cursor) + '–' + clockLabel(end));
-  return gaps;
 }
 
 export function planConflicts(items: PlanItem[]) {
@@ -74,22 +56,24 @@ export function planConflicts(items: PlanItem[]) {
 }
 
 // Short slots get a readable minimum height. Extra lanes are visual only.
-export function planGrid(items: PlanItem[], scale: number) {
+export function planGrid(items: PlanItem[], scale: number, { timeline, minCardHeight }: {
+  timeline?: { first: number; height: number }; minCardHeight?: (item: PlanItem) => number;
+} = {}) {
   const timed = items.filter((item): item is PlanItem & { start: number } => item.start !== null)
     .sort((a, b) => a.start - b.start);
-  const first = Math.floor((timed[0]?.start ?? 0) / 30) * 30;
+  const first = timeline?.first ?? Math.floor((timed[0]?.start ?? 0) / 30) * 30;
   const columns = new Map<string, number[]>();
   const cards = timed.map(item => {
-    const lanes = columns.get(item.stage) ?? [];
+    const lanes = columns.get(item.stageKey) ?? [];
     const top = (item.start - first) * scale;
-    const height = Math.max(96, ((item.end ?? item.start) - item.start) * scale);
+    const height = Math.max(minCardHeight?.(item) ?? 96, ((item.end ?? item.start) - item.start) * scale);
     let lane = lanes.findIndex(bottom => bottom <= top);
     if (lane < 0) lane = lanes.length;
     lanes[lane] = top + height;
-    columns.set(item.stage, lanes);
+    columns.set(item.stageKey, lanes);
     return { item, top, height, lane };
   });
-  const height = Math.max(0, ...cards.map(card => card.top + card.height));
+  const height = timeline?.height ?? Math.max(0, ...cards.map(card => card.top + card.height));
   const ticks = Array.from({ length: Math.ceil(height / (30 * scale)) }, (_, i) => first + i * 30);
   return { first, columns, cards, ticks, height };
 }

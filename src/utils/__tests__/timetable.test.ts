@@ -1,4 +1,4 @@
-import { relatedBenefits, benefitGaps, planConflicts, planGrid, planItem } from '../timetable';
+import { relatedBenefits, planConflicts, planGrid, planItem } from '../timetable';
 import type { EventTimetableEntry } from '../../types/models';
 
 const session = { session_date: '2026-10-03', title: '会场', venue: null, end_date: null, start_time: '11:00', open_time: null };
@@ -25,6 +25,16 @@ test('short overlapping items get separate lanes and unknown times stay outside 
   expect(grid.ticks).toEqual([720]);
 });
 
+test('stages with the same name use separate columns when they are in different venues', () => {
+  const first = planItem({ ...session, venue: '东馆' }, { ...entry, stage: '主舞台' });
+  const second = planItem({ ...session, venue: '西馆' }, { ...entry, stage: '主舞台' });
+  const grid = planGrid([first, second], 5);
+
+  expect(grid.columns.size).toBe(2);
+  expect(grid.cards.map(card => [card.top, card.lane])).toEqual([[0, 0], [0, 0]]);
+  expect(planItem({ ...session, venue: '东馆' }, entry).stage).toBe('东馆');
+});
+
 test('overnight acts remain together after midnight', () => {
   const night = { ...session, end_date: '2026-10-04', start_time: '23:00' };
   const a = planItem(night, { ...entry, start_time: '23:50', end_time: '00:20' });
@@ -44,14 +54,4 @@ test('links same-day benefits by artist or unlinked title and sorts by adjusted 
     planItem({ ...session, session_date: '2026-10-04' }, b),
   ])).toEqual([early, late]);
   expect(relatedBenefits(early, [late])).toEqual([]);
-});
-
-test('subtracts overlapping plans from a benefit window without double-counting', () => {
-  const benefit = planItem(session, { ...entry, id: 'b', kind: 'benefit', end_time: '13:00' });
-  const a = planItem(session, { ...entry, start_time: '12:05' });
-  const b = planItem(session, { ...entry, id: '2', start_time: '12:15', end_time: '12:40' });
-  const ignored = planItem(session, { ...entry, priority: 0, end_time: '13:00' });
-  expect(benefitGaps(benefit, [b, benefit, a, ignored])).toEqual(['12:00–12:05', '12:40–13:00']);
-  expect(benefitGaps(benefit, [planItem(session, { ...entry, end_time: '13:00' })])).toEqual([]);
-  expect(benefitGaps({ ...benefit, end: null }, [])).toBeNull();
 });
